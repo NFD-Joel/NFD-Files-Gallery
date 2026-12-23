@@ -1,0 +1,137 @@
+package com.xaytag.app.viewer
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.xaytag.app.AppTheme
+import com.xaytag.app.core.Kind
+import com.xaytag.app.core.SortBy
+import com.xaytag.app.core.kindOf
+import com.xaytag.app.core.kindOfMime
+import com.xaytag.app.core.listFolder
+import com.xaytag.app.data.Prefs
+import com.xaytag.app.data.displayName
+import com.xaytag.app.data.resolveUri
+import com.xaytag.app.ui.Hint
+import java.io.File
+import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** Eine Datei auf dem Speicher oder nur eine Adresse aus einer anderen App. */
+data class Source(val name: String, val file: File?, val uri: Uri?)
+
+fun Source.open(context: android.content.Context): InputStream =
+    file?.inputStream() ?: context.contentResolver.openInputStream(uri!!) ?: throw java.io.IOException("Cannot open $name")
+
+class ViewerActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Probeöffnen aus "Set as default": die Wahl ist damit schon gespeichert.
+        if (intent.data?.lastPathSegment?.endsWith(SAMPLE) == true && intent.data?.authority == "$packageName.files") {
+            finish()
+            return
+        }
+        enableEdgeToEdge()
+        show(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        show(intent)
+    }
+
+    private fun show(intent: Intent) {
+        // Nur die eigene App darf Pfade übergeben. Von außen zählt nur die Adresse.
+        val external = intent.data != null
+        val path = if (external) null else intent.getStringExtra(EXTRA_PATH)
+        val asText = !external && intent.getBooleanExtra(EXTRA_AS_TEXT, false)
+        setContent { AppTheme { Surface { Viewer(path, intent.data, intent.type, asText) { finish() } } } }
+    }
+
+    companion object {
+        const val EXTRA_PATH = "path"
+        const val EXTRA_AS_TEXT = "asText"
+        const val SAMPLE = "nfd-default-check"
+    }
+}
+
+private sealed interface Loaded {
+    data class Images(val list: List<Source>, val start: Int) : Loaded
+    data class One(val source: Source, val kind: Kind) : Loaded
+    data object Nothing : Loaded
+}
+
+@Composable
+private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, close: () -> Unit) {
+    val context = LocalContext.current
+    val loaded by produceState<Loaded?>(null, path, uri) {
+        value = withContext(Dispatchers.IO) {
+            if (path != null) {
+                val file = File(path)
+                val prefs = Prefs(context)
+                load(file, if (asText) Kind.TEXT else kindOf(file.name), prefs.sortBy, prefs.descending, prefs.showHidden)
+            } else if (uri != null) {
+                var found = resolveUri(context, uri)
+                // GCam öffnet das Foto oft, bevor es fertig geschrieben ist.
+                var tries = 0
+                while (found.pending && tries++ < 40) {
+                    delay(250)
+                    found = resolveUri(context, uri)
+                }
+                val name = found.file?.name ?: displayName(context, uri)
+                val kind = kindOfMime(type ?: context.contentResolver.getType(uri), name)
+                val file = found.file
+                if (file != null && !found.pending) load(file, kind, SortBy.DATE, true, false) else Loaded.One(Source(name, null, uri), kind)
+            } else Loaded.Nothing
+        }
+    }
+    when (val l = loaded) {
+        null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        is Loaded.Images -> DarkBars { ImageViewer(l.list, l.start, close) }
+        is Loaded.One -> when (l.kind) {
+            Kind.IMAGE -> DarkBars { ImageViewer(listOf(l.source), 0, close) }
+            Kind.PDF -> PdfViewer(l.source, close)
+            Kind.MARKDOWN -> TextViewer(l.source, true, close)
+            else -> TextViewer(l.source, false, close)
+        }
+        Loaded.Nothing -> Hint("Nothing to show.")
+    }
+}
+
+/** Weiße Symbole in Status- und Navigationsleiste, weil Bilder auf Schwarz stehen. */
+@Composable
+private fun DarkBars(content: @Composable () -> Unit) {
+    val activity = LocalContext.current as ComponentActivity
+    LaunchedEffect(Unit) {
+        val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        activity.enableEdgeToEdge(dark, dark)
+        activity.window.isNavigationBarContrastEnforced = false
+    }
+    content()
+}
+
+private fun load(file: File, kind: Kind, sort: SortBy, descending: Boolean, hidden: Boolean): Loaded {
+    if (kind != Kind.IMAGE) return Loaded.One(Source(file.name, file, null), kind)
+    val siblings = file.parentFile?.let { listFolder(it, hidden, sort, descending) }.orEmpty()
+        .filter { it.kind == Kind.IMAGE }.map { Source(it.name, it.file, null) }
+    val index = siblings.indexOfFirst { it.file?.name == file.name }
+    return if (index < 0) Loaded.One(Source(file.name, file, null), Kind.IMAGE) else Loaded.Images(siblings, index)
+}

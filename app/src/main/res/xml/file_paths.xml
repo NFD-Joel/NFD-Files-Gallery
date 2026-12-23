@@ -1,0 +1,4 @@
+<!-- root-path, damit auch SD-Karten gehen. Freigegeben wird immer nur die eine Datei, die du öffnest oder teilst. -->
+<paths>
+    <root-path name="files" path="." />
+</paths>

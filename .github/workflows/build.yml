@@ -2,7 +2,7 @@ name: APK bauen
 # Diese Datei nicht umbenennen: GitHub zählt sonst wieder ab 1 und Android lehnt die Updates ab.
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!shots"]
   workflow_dispatch:
 permissions:
   contents: write

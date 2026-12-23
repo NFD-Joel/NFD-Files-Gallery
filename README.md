@@ -1,42 +1,48 @@
-# App-Vorlage
+# NFD Files & Gallery
 
-Grundgerüst für eigene Android-Apps: läuft auf GrapheneOS, wird von GitHub gebaut und über Obtainium aktualisiert.
-Kotlin und Jetpack Compose, ab Android 10, keine Google-Dienste.
+Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-## Neue App anlegen
+**Stand:** 0.1, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
-1. Oben auf **Use this template > Create a new repository**, Sichtbarkeit **Public**.
-2. In `app.properties` Name und ID eintragen.
-3. Signaturschlüssel erzeugen (Linux, einmal pro App):
-   ```bash
-   git clone https://github.com/NFD-Joel/MeineApp && cd MeineApp
-   scripts/new-key.sh NFD-Joel/MeineApp
-   ```
-   Ist `gh` angemeldet, setzt das Skript die Secrets selbst, sonst zeigt es sie an.
-   Danach den Ordner `~/app-keys` sichern. Ohne Schlüssel sind keine Updates mehr möglich.
-4. Auf `main` pushen, oder unter Actions den Lauf neu starten. Jeder Push auf `main` ergibt ein neues Release,
-   andere Branches werden nur gebaut und getestet.
+- Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
+- Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
+- Viewer für Bilder, PDF, Text (mit Bearbeiten) und Markdown
+- Auswählbar als Standard-App unter Settings > Set as default
 
-Diese README danach durch eine eigene ersetzen.
+## Installieren und aktualisieren
 
-## Installieren (Text für die README der App)
-
-In [Obtainium](https://github.com/ImranR98/Obtainium) "Add App" wählen und die Adresse des Repos eintragen:
+In [Obtainium](https://github.com/ImranR98/Obtainium) "Add App" wählen und diese Adresse eintragen:
 
 ```
-https://github.com/NFD-Joel/MeineApp
+https://github.com/NFD-Joel/NFD-Files-Gallery
 ```
 
-## Regeln
+## GrapheneOS
 
-- Die `id` und der Schlüssel bleiben nach dem ersten Release für immer gleich.
-- `.github/workflows/build.yml` nicht umbenennen, sonst beginnt die Versionsnummer wieder bei 1.
-- Neue Berechtigung: in `AndroidManifest.xml` eintragen und in `app.properties` erlauben. Sonst bricht der Build ab.
-- Kein Firebase, keine Play Services, möglichst keine Bibliotheken mit nativem Code.
-- Auf GrapheneOS lassen sich Netzwerk und Sensoren pro App sperren. Das muss die App ohne Absturz verkraften.
+- Beim ersten Start "Zugriff auf alle Dateien" erlauben. **Keine Storage Scopes** für diese App verwenden, sonst wirken die Ordner leer.
+- Sensoren dürfen gesperrt bleiben.
+
+## GCam
+
+Damit sich das letzte Foto aus GCam hier öffnet, den
+[Gcam Services Provider](https://github.com/lukaspieper/Gcam-Services-Provider) in der Variante *photosonly* installieren und
+NFD Gallery als Standard für JPEG-Fotos wählen. Google Photos darf nicht installiert sein.
+
+## Immich
+
+- Fotos und Videos landen im Papierkorb von Android, nicht in einem eigenen. Andere Apps sehen sie dann als gelöscht.
+- Wird ein ganzer Ordner gelöscht, kommt er am Stück in den Papierkorb der App.
+- Originale werden nie verändert. Gedrehte Bilder entstehen als Kopie.
+
+## Geplant
+
+0.2 Galerie, Video und zweites Icon. 0.3 Audio, APK-Installation, zwei Ordner nebeneinander. 0.4 Speicheranalyse, Duplikate,
+Zuschneiden. 0.5 Tresor.
 
 ## Wo was steht
 
+- `core/`: Dateilogik ohne Android, mit Tests
+- `data/`: Speicher, Papierkorb, Hintergrunddienst
+- `ui/`: Dateimanager
+- `viewer/`: Bilder, PDF, Text, Markdown
 - `app.properties`: Name, ID, Version, erlaubte Berechtigungen
-- `app/src/main/java/com/xaytag/app/`: Code
-- `app/src/main/res/drawable/ic_fg.xml`, `ic_bg.xml`: Icon

@@ -1,7 +1,7 @@
-<!-- Platzhalter: vier Kacheln. Das Motiv muss in der Mitte bleiben (21 bis 87), der Rand wird abgeschnitten. -->
+<!-- Ordner mit Bergmotiv: Dateien und Galerie. Motiv in der Mitte lassen, der Rand wird abgeschnitten. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M36,36h16v16h-16z M56,36h16v16h-16z M36,56h16v16h-16z M56,56h16v16h-16z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M34,36h14l6,6h20c2.2,0 4,1.8 4,4v24c0,2.2 -1.8,4 -4,4h-40c-2.2,0 -4,-1.8 -4,-4v-30c0,-2.2 1.8,-4 4,-4z M36,68h36l-12,-17l-8,11l-5,-6z M40,49a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z" />
 </vector>

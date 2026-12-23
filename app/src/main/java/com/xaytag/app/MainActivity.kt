@@ -1,37 +1,44 @@
 package com.xaytag.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.activity.viewModels
+import com.xaytag.app.ui.MainViewModel
+import com.xaytag.app.ui.RootScreen
+import com.xaytag.app.ui.Screen
+import java.io.File
 
 class MainActivity : ComponentActivity() {
+    private val model: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val appName = applicationInfo.loadLabel(packageManager).toString()
-        setContent {
-            AppTheme { HomeScreen(appName) }
-        }
+        if (savedInstanceState == null) handle(intent)
+        setContent { AppTheme { RootScreen(model) } }
     }
-}
 
-/** Startbildschirm der Vorlage. Hier beginnt die eigentliche App. */
-@Composable
-fun HomeScreen(appName: String) {
-    Scaffold(Modifier.fillMaxSize()) { insets ->
-        Column(Modifier.padding(insets).padding(24.dp)) {
-            Text(appName, style = MaterialTheme.typography.headlineMedium)
-            Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
-        }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.resume()
+    }
+
+    /** "Show in folder" aus dem Betrachter. */
+    private fun handle(intent: Intent) {
+        val dir = intent.getStringExtra(EXTRA_FOLDER)?.let(::File)?.takeIf { it.isDirectory } ?: return
+        intent.removeExtra(EXTRA_FOLDER)
+        model.open(Screen.Folder(dir))
+    }
+
+    companion object {
+        const val EXTRA_FOLDER = "com.xaytag.app.FOLDER"
     }
 }

@@ -1,0 +1,213 @@
+package com.xaytag.app.core
+
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class CoreTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun file(path: String, text: String = path): File =
+        File(tmp.root, path).apply { parentFile!!.mkdirs(); writeText(text) }
+    private fun dir(path: String) = File(tmp.root, path).apply { mkdirs() }
+    private fun leftovers() = tmp.root.walk().filter { it.name.startsWith(PART_PREFIX) }.toList()
+
+    @Test fun copyKeepsBothAndDate() {
+        val a = file("a/x.txt", "neu").apply { setLastModified(1_600_000_000_000) }
+        file("b/x.txt", "alt")
+        val new = FileOps.copy(listOf(a), dir("b"), Conflict.KEEP_BOTH).single()
+        assertEquals("x (1).txt", new.name)
+        assertEquals("neu", new.readText())
+        assertEquals(1_600_000_000_000, new.lastModified())
+        assertEquals("alt", File(tmp.root, "b/x.txt").readText())
+        assertTrue(leftovers().isEmpty())
+    }
+
+    @Test fun copySkipAndReplace() {
+        val a = file("a/x.txt", "neu")
+        val old = file("b/x.txt", "alt")
+        assertTrue(FileOps.copy(listOf(a), dir("b"), Conflict.SKIP).isEmpty())
+        assertEquals("alt", old.readText())
+        FileOps.copy(listOf(a), dir("b"), Conflict.REPLACE)
+        assertEquals("neu", old.readText())
+    }
+
+    @Test fun replacingAFileWithItselfKeepsIt() {
+        val a = file("a/x.txt", "inhalt")
+        FileOps.copy(listOf(a), dir("a"), Conflict.REPLACE)
+        assertEquals("inhalt", a.readText())
+        FileOps.move(listOf(a), dir("a"), Conflict.REPLACE)
+        assertEquals("inhalt", a.readText())
+    }
+
+    @Test fun folderIntoItselfIsRefused() {
+        file("a/x.txt")
+        assertThrows(IOException::class.java) { FileOps.copy(listOf(dir("a")), dir("a/b"), Conflict.KEEP_BOTH) }
+        assertThrows(IOException::class.java) { FileOps.move(listOf(dir("a")), dir("a"), Conflict.KEEP_BOTH) }
+        assertTrue(File(tmp.root, "a/x.txt").exists())
+        // Gleicher Namensanfang ist kein Unterordner.
+        FileOps.move(listOf(dir("a")), dir("ab"), Conflict.KEEP_BOTH)
+        assertTrue(File(tmp.root, "ab/a/x.txt").exists())
+    }
+
+    @Test fun moveMergeSkipKeepsSkippedOriginals() {
+        file("a/f/1.txt", "neu")
+        file("a/f/2.txt", "zwei")
+        file("b/f/1.txt", "alt")
+        FileOps.move(listOf(dir("a/f")), dir("b"), Conflict.REPLACE)
+        assertEquals("neu", File(tmp.root, "b/f/1.txt").readText())
+        assertEquals("zwei", File(tmp.root, "b/f/2.txt").readText())
+        assertFalse(File(tmp.root, "a/f").exists())
+        file("c/f/1.txt", "drei")
+        assertTrue(FileOps.move(listOf(dir("c/f")), dir("b"), Conflict.SKIP).isEmpty())
+        assertEquals("drei", File(tmp.root, "c/f/1.txt").readText())
+    }
+
+    @Test fun cancelLeavesNoPartialFile() {
+        val big = File(tmp.root, "big.bin").apply { writeBytes(ByteArray(5_000_000)) }
+        val progress = object : Progress() {
+            override fun bytes(count: Long) { cancelled = true }
+        }
+        assertThrows(CancelledException::class.java) { FileOps.copy(listOf(big), dir("b"), Conflict.KEEP_BOTH, progress) }
+        assertTrue(dir("b").listFiles()!!.isEmpty())
+        assertTrue(big.exists())
+    }
+
+    @Test fun rename() {
+        val a = file("a.txt")
+        file("b.txt")
+        assertThrows(IOException::class.java) { FileOps.rename(a, "b.txt") }
+        assertThrows(IOException::class.java) { FileOps.rename(a, "../c.txt") }
+        assertEquals("A.txt", FileOps.rename(a, "A.txt").name)
+    }
+
+    @Test fun trashRoundTrip() {
+        var time = 1_000_000_000_000
+        val trash = Trash(tmp.root) { time }
+        val a = file("d/größe ä.txt", "1")
+        trash.put(a)
+        assertFalse(a.exists())
+        file("d/größe ä.txt", "2")
+        val back = trash.restore(trash.list().single())
+        assertEquals("größe ä (1).txt", back.name)
+        assertEquals("1", back.readText())
+        assertTrue(trash.list().isEmpty())
+
+        trash.put(back)
+        time += 29 * 86_400_000L
+        trash.purgeOld(30)
+        assertEquals(1, trash.list().size)
+        time += 2 * 86_400_000L
+        trash.purgeOld(30)
+        assertTrue(trash.list().isEmpty())
+        assertThrows(IOException::class.java) { trash.put(tmp.root) }
+        assertThrows(IOException::class.java) { trash.put(File(tmp.root, TRASH_DIR)) }
+    }
+
+    @Test fun trashRestoresIntoDeletedFolder() {
+        val trash = Trash(tmp.root)
+        val a = file("weg/a.txt")
+        trash.put(a)
+        File(tmp.root, "weg").delete()
+        assertTrue(trash.restore(trash.list().single()).exists())
+    }
+
+    @Test fun trashWithoutInfoIsNeverPurged() {
+        val trash = Trash(tmp.root)
+        trash.put(file("a.txt"))
+        File(tmp.root, TRASH_DIR).walk().first { it.name == "info" }.delete()
+        trash.purgeOld(0)
+        assertEquals(1, trash.list().size)
+    }
+
+    @Test fun zipRoundTrip() {
+        file("s/ü/1.txt", "eins")
+        dir("s/leer")
+        val zip = Zip.pack(listOf(dir("s")), File(tmp.root, "p.zip"))
+        val out = Zip.unpack(zip, tmp.root)
+        assertEquals("p", out.name)
+        assertEquals("eins", File(out, "s/ü/1.txt").readText())
+        assertTrue(File(out, "s/leer").isDirectory)
+        assertEquals("p (1)", Zip.unpack(zip, tmp.root).name)
+        assertTrue(leftovers().isEmpty())
+    }
+
+    @Test fun zipCannotEscape() {
+        for (evil in listOf("../evil.txt", "a/../../evil.txt", "..\\evil.txt")) {
+            val zip = File(tmp.root, "e.zip")
+            ZipOutputStream(FileOutputStream(zip)).use {
+                it.putNextEntry(ZipEntry("ok.txt")); it.write(1); it.closeEntry()
+                it.putNextEntry(ZipEntry(evil)); it.write(1); it.closeEntry()
+            }
+            assertThrows(IOException::class.java) { Zip.unpack(zip, dir("ziel")) }
+            assertTrue(dir("ziel").listFiles()!!.isEmpty())
+            assertFalse(File(tmp.root, "evil.txt").exists())
+        }
+    }
+
+    @Test fun naturalOrder() {
+        assertEquals(listOf("a1", "a2", "A10", "b"), listOf("b", "A10", "a2", "a1").sortedWith(NaturalOrder))
+        assertTrue(NaturalOrder.compare("a", "A") != 0)
+    }
+
+    @Test fun listingAndSearch() {
+        file("r/b.txt"); file("r/.versteckt"); file("r/z/bild.JPG"); dir("r/$TRASH_DIR")
+        assertEquals(listOf("z", "b.txt"), listFolder(dir("r"), false, SortBy.NAME, false)!!.map { it.name })
+        assertEquals(listOf("z", ".versteckt", "b.txt"), listFolder(dir("r"), true, SortBy.NAME, false)!!.map { it.name })
+        val hits = mutableListOf<Item>()
+        search(dir("r"), "BILD", false) { hits += it; true }
+        assertEquals(Kind.IMAGE, hits.single().kind)
+        assertNull(listFolder(File(tmp.root, "gibtsnicht"), false, SortBy.NAME, false))
+    }
+
+    @Test fun textKeepsEncoding() {
+        fun roundTrip(bytes: ByteArray) = readText(bytes.inputStream())!!.let { assertArrayEquals(bytes, it.encode(it.text)); it.text }
+        assertEquals("ä\nb", roundTrip("ä\r\nb".toByteArray()))
+        assertEquals("a\r\nb\nc", roundTrip("a\r\nb\nc".toByteArray()))
+        assertEquals("ä", roundTrip("ä".toByteArray(Charsets.ISO_8859_1)))
+        assertEquals("ä", roundTrip(byteArrayOf(-1, -2) + "ä".toByteArray(Charsets.UTF_16LE)))
+        assertEquals("", roundTrip(ByteArray(0)))
+        assertNull(readText(byteArrayOf(1, 0, 2).inputStream()))
+        assertTrue(readText(("x".repeat(MAX_TEXT - 1) + "ä").toByteArray().inputStream())!!.truncated)
+    }
+
+    @Test fun markdown() {
+        val blocks = parseMarkdown("# T\nabc\ndef\n\n- [x] a\n  - b\n1. c\n> q\n```\nx # y\n```\n---\n|a|b|\n|-|-|\n|1|2|")
+        assertEquals(
+            listOf(
+                Block.Heading(1, "T"), Block.Paragraph("abc\ndef"), Block.ListItem(0, "☑", "a"), Block.ListItem(1, "•", "b"),
+                Block.ListItem(0, "1.", "c"), Block.Quote("q"), Block.Code("x # y"), Block.Rule,
+                Block.Table(listOf(listOf("a", "b"), listOf("1", "2"))),
+            ),
+            blocks,
+        )
+        assertEquals(
+            listOf(Span("a "), Span("b", bold = true), Span(" snake_case_x "), Span("c", code = true), Span("l", link = "https://x.y")),
+            parseInline("a **b** snake_case_x `c`[l](https://x.y)"),
+        )
+    }
+
+    @Test fun orientation() {
+        assertEquals(6, rotatedOrientation(1, 1))
+        assertEquals(1, rotatedOrientation(8, 1))
+        assertEquals(3, rotatedOrientation(0, 2))
+        assertEquals(7, rotatedOrientation(2, 1))
+    }
+
+    @Test fun sizes() {
+        assertEquals("999 B", formatSize(999))
+        assertEquals("1.0 kB", formatSize(1000))
+        assertEquals("1.0 MB", formatSize(999_990))
+    }
+}
