@@ -29,6 +29,7 @@ fun kindOfMime(mime: String?, name: String): Kind {
     return when {
         mime == null || mime == "application/octet-stream" -> byName
         mime.startsWith("image/") -> Kind.IMAGE
+        mime.startsWith("video/") -> Kind.VIDEO
         mime == "application/pdf" -> Kind.PDF
         mime == "text/markdown" || mime == "text/x-markdown" -> Kind.MARKDOWN
         byName == Kind.MARKDOWN -> Kind.MARKDOWN

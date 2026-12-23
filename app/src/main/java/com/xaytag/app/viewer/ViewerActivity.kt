@@ -35,7 +35,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Eine Datei auf dem Speicher oder nur eine Adresse aus einer anderen App. */
-data class Source(val name: String, val file: File?, val uri: Uri?)
+data class Source(val name: String, val file: File?, val uri: Uri?, val video: Boolean = false)
+
+/** Reihenfolge aus der Galerie. Zu groß für die Übergabe zwischen zwei Bildschirmen. */
+object PagerList {
+    @Volatile var sources: List<Source> = emptyList()
+}
 
 fun Source.open(context: android.content.Context): InputStream =
     file?.inputStream() ?: context.contentResolver.openInputStream(uri!!) ?: throw java.io.IOException("Cannot open $name")
@@ -63,12 +68,14 @@ class ViewerActivity : ComponentActivity() {
         val external = intent.data != null
         val path = if (external) null else intent.getStringExtra(EXTRA_PATH)
         val asText = !external && intent.getBooleanExtra(EXTRA_AS_TEXT, false)
-        setContent { AppTheme { Surface { Viewer(path, intent.data, intent.type, asText) { finish() } } } }
+        val gallery = !external && intent.getBooleanExtra(EXTRA_GALLERY, false)
+        setContent { AppTheme { Surface { Viewer(path, intent.data, intent.type, asText, gallery) { finish() } } } }
     }
 
     companion object {
         const val EXTRA_PATH = "path"
         const val EXTRA_AS_TEXT = "asText"
+        const val EXTRA_GALLERY = "gallery"
         const val SAMPLE = "nfd-default-check"
     }
 }
@@ -80,14 +87,17 @@ private sealed interface Loaded {
 }
 
 @Composable
-private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, close: () -> Unit) {
+private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gallery: Boolean, close: () -> Unit) {
     val context = LocalContext.current
     val loaded by produceState<Loaded?>(null, path, uri) {
         value = withContext(Dispatchers.IO) {
             if (path != null) {
                 val file = File(path)
                 val prefs = Prefs(context)
-                load(file, if (asText) Kind.TEXT else kindOf(file.name), prefs.sortBy, prefs.descending, prefs.showHidden)
+                val list = if (gallery) PagerList.sources else emptyList()
+                val index = list.indexOfFirst { it.file == file }
+                if (index >= 0) Loaded.Images(list, index)
+                else load(file, if (asText) Kind.TEXT else kindOf(file.name), prefs.sortBy, prefs.descending, prefs.showHidden)
             } else if (uri != null) {
                 var found = resolveUri(context, uri)
                 // GCam öffnet das Foto oft, bevor es fertig geschrieben ist.
@@ -107,7 +117,7 @@ private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, clo
         null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
         is Loaded.Images -> DarkBars { ImageViewer(l.list, l.start, close) }
         is Loaded.One -> when (l.kind) {
-            Kind.IMAGE -> DarkBars { ImageViewer(listOf(l.source), 0, close) }
+            Kind.IMAGE, Kind.VIDEO -> DarkBars { ImageViewer(listOf(l.source.copy(video = l.kind == Kind.VIDEO)), 0, close) }
             Kind.PDF -> PdfViewer(l.source, close)
             Kind.MARKDOWN -> TextViewer(l.source, true, close)
             else -> TextViewer(l.source, false, close)
@@ -129,9 +139,9 @@ private fun DarkBars(content: @Composable () -> Unit) {
 }
 
 private fun load(file: File, kind: Kind, sort: SortBy, descending: Boolean, hidden: Boolean): Loaded {
-    if (kind != Kind.IMAGE) return Loaded.One(Source(file.name, file, null), kind)
+    if (kind != Kind.IMAGE && kind != Kind.VIDEO) return Loaded.One(Source(file.name, file, null), kind)
     val siblings = file.parentFile?.let { listFolder(it, hidden, sort, descending) }.orEmpty()
-        .filter { it.kind == Kind.IMAGE }.map { Source(it.name, it.file, null) }
+        .filter { it.kind == Kind.IMAGE || it.kind == Kind.VIDEO }.map { Source(it.name, it.file, null, it.kind == Kind.VIDEO) }
     val index = siblings.indexOfFirst { it.file?.name == file.name }
-    return if (index < 0) Loaded.One(Source(file.name, file, null), Kind.IMAGE) else Loaded.Images(siblings, index)
+    return if (index < 0) Loaded.One(Source(file.name, file, null), kind) else Loaded.Images(siblings, index)
 }

@@ -1,5 +1,6 @@
 package com.xaytag.app.ui
 
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.xaytag.app.BuildConfig
+import com.xaytag.app.MainActivity
 import com.xaytag.app.data.plural
 import com.xaytag.app.data.shareUri
 import com.xaytag.app.viewer.ViewerActivity
@@ -95,7 +97,7 @@ fun TrashScreen(model: MainViewModel) {
 
 private val DEFAULT_TYPES = listOf(
     "JPEG photos" to "image/jpeg", "PNG images" to "image/png", "WebP images" to "image/webp", "HEIC photos" to "image/heic",
-    "GIF images" to "image/gif", "PDF" to "application/pdf", "Text" to "text/plain", "Markdown" to "text/markdown",
+    "GIF images" to "image/gif", "MP4 videos" to "video/mp4", "PDF" to "application/pdf", "Text" to "text/plain", "Markdown" to "text/markdown",
 )
 
 @Composable
@@ -135,6 +137,26 @@ fun SettingsScreen(model: MainViewModel) {
                                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
                             )
                         }
+                    },
+                )
+            }
+            item { Header("Gallery") }
+            item {
+                val pm = context.packageManager
+                val icon = remember { ComponentName(context, MainActivity.GALLERY_LAUNCHER) }
+                var shown by remember { mutableStateOf(pm.getComponentEnabledSetting(icon) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+                ListItem(
+                    headlineContent = { Text("Own icon for NFD Gallery") },
+                    supportingContent = { Text("The gallery stays available inside NFD Files.") },
+                    trailingContent = {
+                        Switch(shown, {
+                            shown = it
+                            pm.setComponentEnabledSetting(
+                                icon,
+                                if (it) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                                PackageManager.DONT_KILL_APP,
+                            )
+                        })
                     },
                 )
             }

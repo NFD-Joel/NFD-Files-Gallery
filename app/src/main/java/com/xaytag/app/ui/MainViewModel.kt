@@ -45,6 +45,8 @@ sealed interface Screen {
     data object Settings : Screen
 }
 
+enum class Tab { FILES, GALLERY }
+
 data class Clip(val files: List<File>, val cut: Boolean)
 
 /** Eintrag im Papierkorb, egal ob eigener oder der von Android. */
@@ -55,6 +57,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val screen: Screen get() = stack.last()
 
+    var tab by mutableStateOf(Tab.FILES)
     var access by mutableStateOf(hasAllFiles())
         private set
     var volumes by mutableStateOf<List<Volume>>(emptyList())
@@ -133,6 +136,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(next: Screen) {
+        tab = Tab.FILES
         selection = emptySet()
         if (next is Screen.Folder && screen is Screen.Folder && (screen as Screen.Folder).dir == next.dir) return refresh()
         if (next is Screen.Search) {

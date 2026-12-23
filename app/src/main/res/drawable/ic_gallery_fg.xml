@@ -1,0 +1,7 @@
+<!-- Foto mit Bergen. Motiv in der Mitte lassen, der Rand wird abgeschnitten. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M36,33h36c2.2,0 4,1.8 4,4v34c0,2.2 -1.8,4 -4,4h-36c-2.2,0 -4,-1.8 -4,-4v-34c0,-2.2 1.8,-4 4,-4z M37,68h34l-12,-17l-8,11l-5,-6z M41,45a4,4 0,1 0,8 0a4,4 0,1 0,-8 0z" />
+</vector>

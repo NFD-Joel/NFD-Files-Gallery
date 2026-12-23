@@ -210,4 +210,26 @@ class CoreTest {
         assertEquals("1.0 kB", formatSize(1000))
         assertEquals("1.0 MB", formatSize(999_990))
     }
+
+    @Test fun timelineAlbumsAndFilters() {
+        val zone = java.time.ZoneId.of("America/Asuncion")
+        fun at(t: String) = java.time.LocalDateTime.parse(t).atZone(zone).toInstant().toEpochMilli()
+        fun m(id: Long, path: String, t: String, video: Boolean = false, fav: Boolean = false) =
+            Media(id, File(path), at(t), 0, video, favorite = fav)
+        val list = listOf(
+            m(1, "/s/DCIM/Camera/a.jpg", "2026-12-22T23:30:00", fav = true),
+            m(2, "/s/Pictures/Screenshots/b.png", "2026-12-22T00:10:00"),
+            m(3, "/s/DCIM/Camera/c.mp4", "2026-12-21T23:59:00", video = true),
+        )
+        assertEquals(
+            listOf("2026-12-22", "1", "2", "2026-12-21", "3"),
+            timeline(list, zone).map { if (it is Cell.Day) it.date.toString() else (it as Cell.Photo).media.id.toString() },
+        )
+        assertEquals(listOf("Camera" to 2, "Screenshots" to 1), albums(list).map { it.dir.name to it.items.size })
+        assertEquals(listOf(1L), list.filtered(MediaFilter.FAVORITES).map { it.id })
+        assertEquals(listOf(2L), list.filtered(MediaFilter.SCREENSHOTS).map { it.id })
+        assertEquals(listOf(3L), list.filtered(MediaFilter.VIDEOS).map { it.id })
+        assertEquals("0:08", formatDuration(8_900))
+        assertEquals("1:01:05", formatDuration(3_665_000))
+    }
 }

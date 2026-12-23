@@ -1,0 +1,133 @@
+package com.xaytag.app.ui
+
+import android.app.Application
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.xaytag.app.core.Album
+import com.xaytag.app.core.Cell
+import com.xaytag.app.core.Media
+import com.xaytag.app.core.MediaFilter
+import com.xaytag.app.core.albums
+import com.xaytag.app.core.filtered
+import com.xaytag.app.core.timeline
+import com.xaytag.app.data.MediaLibrary
+import com.xaytag.app.data.Prefs
+import com.xaytag.app.data.hasAllFiles
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class GalleryModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = Prefs(app)
+    private var all: List<Media>? = null
+
+    var cells by mutableStateOf<List<Cell>?>(null)
+        private set
+    var albumList by mutableStateOf<List<Album>>(emptyList())
+        private set
+    var filter by mutableStateOf(MediaFilter.ALL)
+        private set
+    var showAlbums by mutableStateOf(false)
+    var album by mutableStateOf<File?>(null)
+        private set
+    var selection by mutableStateOf<Set<File>>(emptySet())
+    var columns by mutableIntStateOf(prefs.galleryColumns)
+        private set
+    var error by mutableStateOf<String?>(null)
+
+    val photoState = LazyGridState()
+    val albumsState = LazyGridState()
+    var albumState = LazyGridState()
+        private set
+
+    private var job: Job? = null
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = refresh(400)
+    }
+
+    init {
+        app.contentResolver.registerContentObserver(MediaLibrary.files, true, observer)
+    }
+
+    override fun onCleared() = getApplication<Application>().contentResolver.unregisterContentObserver(observer)
+
+    fun refresh(wait: Long = 0) {
+        if (!hasAllFiles()) return
+        job?.cancel()
+        job = viewModelScope.launch {
+            delay(wait)
+            val list = withContext(Dispatchers.IO) { runCatching { MediaLibrary.load(getApplication()) }.getOrNull() }
+            if (list == null) error = "Could not read your photos"
+            all = list ?: all.orEmpty()
+            arrange()
+        }
+    }
+
+    private suspend fun arrange() {
+        val list = all ?: return
+        val dir = album
+        val kind = filter
+        val (groups, shown) = withContext(Dispatchers.Default) {
+            albums(list) to timeline(if (dir != null) list.filter { it.file.parentFile == dir } else list.filtered(kind))
+        }
+        if (dir != album || kind != filter) return
+        albumList = groups
+        cells = shown
+        if (selection.isNotEmpty()) {
+            val present = list.mapTo(HashSet()) { it.file }
+            selection = selection.filterTo(LinkedHashSet()) { it in present }
+        }
+    }
+
+    fun choose(next: MediaFilter) {
+        filter = next
+        rearrange()
+    }
+
+    fun openAlbum(dir: File?) {
+        album = dir
+        if (dir != null) albumState = LazyGridState()
+        rearrange()
+    }
+
+    private fun rearrange() {
+        selection = emptySet()
+        cells = null
+        viewModelScope.launch { arrange() }
+    }
+
+    fun toggle(file: File) {
+        selection = if (file in selection) selection - file else selection + file
+    }
+
+    /** Alle Bilder in der gerade sichtbaren Reihenfolge, für das Blättern im Betrachter. */
+    fun shown(): List<Media> = cells.orEmpty().mapNotNull { (it as? Cell.Photo)?.media }
+
+    fun zoom(step: Int) {
+        val next = (columns + step).coerceIn(2, 7)
+        if (next != columns) {
+            columns = next
+            prefs.galleryColumns = next
+        }
+    }
+
+    fun favorite(files: List<File>, on: Boolean) {
+        selection = emptySet()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { files.map { runCatching { MediaLibrary.setFavorite(getApplication(), it, on) } } }
+                .firstNotNullOfOrNull { it.exceptionOrNull() }?.let { error = it.message }
+            refresh()
+        }
+    }
+}

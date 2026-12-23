@@ -6,19 +6,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import com.xaytag.app.ui.GalleryModel
 import com.xaytag.app.ui.MainViewModel
 import com.xaytag.app.ui.RootScreen
 import com.xaytag.app.ui.Screen
+import com.xaytag.app.ui.Tab
 import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
+    private val gallery: GalleryModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
-        setContent { AppTheme { RootScreen(model) } }
+        setContent { AppTheme { RootScreen(model, gallery) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -29,16 +32,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         model.resume()
+        gallery.refresh()
     }
 
-    /** "Show in folder" aus dem Betrachter. */
+    /** Welches der beiden Icons, oder "Show in folder" aus dem Betrachter. */
     private fun handle(intent: Intent) {
+        if (intent.action == Intent.ACTION_MAIN) {
+            model.tab = if (intent.component?.className == GALLERY_LAUNCHER) Tab.GALLERY else Tab.FILES
+        }
         val dir = intent.getStringExtra(EXTRA_FOLDER)?.let(::File)?.takeIf { it.isDirectory } ?: return
         intent.removeExtra(EXTRA_FOLDER)
         model.open(Screen.Folder(dir))
     }
 
     companion object {
+        const val GALLERY_LAUNCHER = "com.xaytag.app.GalleryLauncher"
         const val EXTRA_FOLDER = "com.xaytag.app.FOLDER"
     }
 }

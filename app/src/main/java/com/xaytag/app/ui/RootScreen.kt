@@ -58,7 +58,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 @Composable
-fun RootScreen(model: MainViewModel) {
+fun RootScreen(model: MainViewModel, gallery: GalleryModel) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         snapshotFlow { model.message }.filterNotNull().collect { text ->
@@ -67,9 +67,10 @@ fun RootScreen(model: MainViewModel) {
             launch { snackbar.showSnackbar(text) }
         }
     }
-    BackHandler(model.stack.size > 1 || model.selection.isNotEmpty()) { model.back() }
+    BackHandler(model.tab == Tab.FILES && (model.stack.size > 1 || model.selection.isNotEmpty())) { model.back() }
     Box(Modifier.fillMaxSize()) {
         if (!model.access) AccessScreen()
+        else if (model.tab == Tab.GALLERY) GalleryScreen(model, gallery)
         else when (val s = model.screen) {
             Screen.Home -> HomeScreen(model)
             is Screen.Folder -> FolderScreen(model, s.dir)
@@ -77,7 +78,7 @@ fun RootScreen(model: MainViewModel) {
             Screen.Trash -> TrashScreen(model)
             Screen.Settings -> SettingsScreen(model)
         }
-        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp)) {
             SnackbarHost(snackbar)
             RunningCard()
         }
@@ -136,7 +137,7 @@ private fun AccessScreen() {
 private fun HomeScreen(model: MainViewModel) {
     val context = LocalContext.current
     val main = model.volumes.firstOrNull()?.root
-    Scaffold(topBar = {
+    Scaffold(bottomBar = { TabBar(model) }, topBar = {
         TopAppBar(
             title = { Text("NFD Files") },
             actions = {

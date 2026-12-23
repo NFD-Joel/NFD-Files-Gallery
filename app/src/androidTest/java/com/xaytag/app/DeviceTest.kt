@@ -282,7 +282,90 @@ class DeviceTest {
         tap("Settings")
         see("Set as default")
         shot("13-settings")
+        assertNotNull(device.findObject(By.text("MP4 videos")))
         tap("JPEG photos")
         shot("14-default-dialog")
+    }
+
+    private fun clip(name: String): File = File(dir, name).apply {
+        inst.context.assets.open("clip.mp4").use { input -> outputStream().use { input.copyTo(it) } }
+        com.xaytag.app.data.rescan(context, listOf(this))
+    }
+
+    private fun launchIcon(cls: String) = context.startActivity(
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(context.packageName, cls)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+    )
+
+    private fun desc(text: String) = device.wait(Until.findObject(By.desc(text)), 8000) ?: throw AssertionError("'$text' nicht da")
+
+    @Test fun galleryAndIcons() {
+        repeat(9) { photo("G$it.jpg", Color.HSVToColor(floatArrayOf(it * 40f, 0.7f, 0.7f)), 800, 600) }
+        File(dir, "Screenshots").mkdirs()
+        val screen = File(dir, "Screenshots/Shot.jpg").also { photo("tmp.jpg", Color.DKGRAY).renameTo(it) }
+        clip("Film.mp4")
+        com.xaytag.app.data.rescan(context, listOf(dir))
+        Thread.sleep(3000)
+        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        see("NFD Gallery")
+        desc("G3.jpg")
+        shot("20-gallery")
+        assertFalse(device.hasObject(By.textContains("1970")))
+        tap("Screenshots")
+        desc(screen.name)
+        assertTrue(device.wait(Until.gone(By.desc("G3.jpg")), 5000))
+        tap("Videos")
+        desc("Film.mp4")
+        tap("All")
+        desc("G3.jpg").click()
+        see("G3.jpg")
+        desc("Add to favorites").click()
+        desc("Remove from favorites")
+        device.pressBack()
+        tap("Favorites")
+        desc("G3.jpg")
+        assertTrue(device.wait(Until.gone(By.desc("G4.jpg")), 5000))
+        shot("21-favorites")
+        tap("All")
+        tap("Albums")
+        see("Screenshots")
+        shot("22-albums")
+        tap("NFDTest")
+        desc("G5.jpg").longClick()
+        see("1 selected")
+        shot("23-selected")
+        tap("Delete")
+        tap("Move to trash")
+        see("to the trash")
+        assertFalse(File(dir, "G5.jpg").exists())
+        assertTrue(device.wait(Until.gone(By.desc("G5.jpg")), 8000))
+        launchIcon("com.xaytag.app.MainActivity")
+        see("Internal storage")
+        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        see("NFDTest")
+    }
+
+    @Test fun video() {
+        photo("Z.jpg", Color.BLUE)
+        val film = clip("Film.mp4")
+        view(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, ContentUris.parseId(mediaUri(film)!!)), "video/mp4")
+        see("Film.mp4")
+        desc("Pause")
+        see("0:02")
+        shot("24-video")
+        desc("Pause").click()
+        desc("Play")
+        tap("Details")
+        see("640 × 360")
+        tap("Close")
+        // Ende abwarten und noch einmal von vorn
+        desc("Play").click()
+        assertTrue(device.wait(Until.hasObject(By.desc("Play")), 12_000))
+        desc("Play").click()
+        desc("Pause")
+        File(dir, "kaputt.mp4").writeText("kein video")
+        openFolder(dir)
+        tap("kaputt.mp4")
+        see("can't be played")
     }
 }

@@ -62,7 +62,7 @@ fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.
 fun openFile(context: Context, item: Item, model: MainViewModel?) {
     model?.prefs?.addRecent(item.file)
     when (item.kind) {
-        Kind.IMAGE, Kind.PDF, Kind.TEXT, Kind.MARKDOWN ->
+        Kind.IMAGE, Kind.VIDEO, Kind.PDF, Kind.TEXT, Kind.MARKDOWN ->
             context.startActivity(Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, item.file.path))
         Kind.APK -> toast(context, "Installing APKs comes in a later version")
         else -> openElsewhere(context, item.file)

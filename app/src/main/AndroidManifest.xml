@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Bringt der Videoplayer mit. Die App hat kein Internet und braucht das nicht. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
     <!-- Nötig, damit "Set as default" anzeigen kann, welche App gerade Standard ist. -->
     <queries>
         <intent>
@@ -33,16 +36,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Zweites Icon. In den Einstellungen der App abschaltbar. Name nicht ändern. -->
+        <activity-alias
+            android:name=".GalleryLauncher"
+            android:exported="true"
+            android:icon="@mipmap/ic_gallery"
+            android:label="NFD Gallery"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".viewer.ViewerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Namen der beiden Aliasse nicht ändern, sonst verlieren Nutzer ihre Standard-App-Wahl. -->
+        <!-- Namen der drei Aliasse nicht ändern, sonst verlieren Nutzer ihre Standard-App-Wahl. -->
         <activity-alias
             android:name=".OpenImage"
             android:exported="true"
+            android:icon="@mipmap/ic_gallery"
             android:label="NFD Gallery"
             android:targetActivity=".viewer.ViewerActivity">
             <intent-filter>
@@ -54,6 +71,23 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".OpenVideo"
+            android:exported="true"
+            android:icon="@mipmap/ic_gallery"
+            android:label="NFD Gallery"
+            android:targetActivity=".viewer.ViewerActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="com.android.camera.action.REVIEW" />
+                <action android:name="android.provider.action.REVIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity-alias>
         <activity-alias

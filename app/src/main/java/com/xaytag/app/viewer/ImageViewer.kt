@@ -27,6 +27,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
@@ -68,15 +70,18 @@ import com.xaytag.app.R
 import com.xaytag.app.core.Conflict
 import com.xaytag.app.core.FileOps
 import com.xaytag.app.core.extension
+import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.formatSize
 import com.xaytag.app.core.freeFile
 import com.xaytag.app.core.rotatedOrientation
+import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.TrashBin
 import com.xaytag.app.data.rescan
 import com.xaytag.app.data.shareIntent
 import com.xaytag.app.ui.ConfirmDialog
 import com.xaytag.app.ui.InfoDialog
 import com.xaytag.app.ui.formatDate
+import com.xaytag.app.ui.openElsewhere
 import com.xaytag.app.ui.toast
 import java.io.File
 import java.io.IOException
@@ -95,6 +100,8 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf(initial) }
+    // Nur das angetippte Video startet von selbst, beim Weiterwischen bleibt es still.
+    val opened = remember { initial.getOrNull(start) }
     val pager = rememberPagerState(start) { list.size }
     var bars by remember { mutableStateOf(true) }
     var turns by remember { mutableIntStateOf(0) }
@@ -106,7 +113,9 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, key = { list[it].file?.path ?: list[it].uri.toString() }, pageSpacing = 16.dp) { page ->
-            ZoomImage(list[page], if (page == pager.currentPage) turns else 0) { bars = !bars }
+            val source = list[page]
+            if (source.video) VideoPage(source, page == pager.settledPage, source == opened, bars) { bars = !bars }
+            else ZoomImage(source, if (page == pager.currentPage) turns else 0) { bars = !bars }
         }
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter)) {
             TopAppBar(
@@ -124,8 +133,20 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
                 Modifier.fillMaxWidth().background(Color(0x99000000)).navigationBarsPadding().padding(8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                IconButton({ turns++ }) { Icon(painterResource(R.drawable.rotate), "Rotate", tint = Color.White) }
+                if (current?.video != true) IconButton({ turns++ }) { Icon(painterResource(R.drawable.rotate), "Rotate", tint = Color.White) }
                 if (file != null) {
+                    var favorite by remember(file) { mutableStateOf(false) }
+                    LaunchedEffect(file) { favorite = withContext(Dispatchers.IO) { MediaLibrary.isFavorite(context, file) } }
+                    IconButton({
+                        val on = !favorite
+                        scope.launch {
+                            val error = withContext(Dispatchers.IO) { runCatching { MediaLibrary.setFavorite(context, file, on) }.exceptionOrNull() }
+                            if (error == null) favorite = on else toast(context, error.message ?: "Could not change the favorite")
+                        }
+                    }) {
+                        if (favorite) Icon(Icons.Default.Favorite, "Remove from favorites", tint = Color.White)
+                        else Icon(Icons.Default.FavoriteBorder, "Add to favorites", tint = Color.White)
+                    }
                     IconButton({ context.startActivity(shareIntent(context, listOf(file))) }) { Icon(Icons.Default.Share, "Share", tint = Color.White) }
                     IconButton({ info = true }) { Icon(Icons.Default.Info, "Details", tint = Color.White) }
                     IconButton({ delete = true }) { Icon(Icons.Default.Delete, "Delete", tint = Color.White) }
@@ -140,7 +161,11 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
                                 )
                                 close()
                             })
-                            DropdownMenuItem({ Text("Save rotated copy") }, enabled = turns % 4 != 0, onClick = {
+                            DropdownMenuItem({ Text("Open with another app") }, {
+                                menu = false
+                                openElsewhere(context, file)
+                            })
+                            if (!current.video) DropdownMenuItem({ Text("Save rotated copy") }, enabled = turns % 4 != 0, onClick = {
                                 menu = false
                                 val by = turns
                                 scope.launch {
@@ -156,7 +181,7 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
             }
         }
         if (info && file != null) {
-            val rows by produceState(emptyList<Pair<String, String>>(), file) { value = withContext(Dispatchers.IO) { imageInfo(file) } }
+            val rows by produceState(emptyList<Pair<String, String>>(), file) { value = withContext(Dispatchers.IO) { if (current.video) videoInfo(file) else imageInfo(file) } }
             InfoDialog("Details", rows) { info = false }
         }
         if (delete && file != null) {
@@ -288,6 +313,24 @@ private fun saveRotated(context: Context, file: File, turns: Int): File {
     } finally {
         temp.deleteRecursively()
     }
+}
+
+private fun videoInfo(file: File): List<Pair<String, String>> {
+    val rows = mutableListOf(
+        "Name" to file.name, "Folder" to file.parent.orEmpty(),
+        "Size" to formatSize(file.length()), "Modified" to formatDate(file.lastModified()),
+    )
+    runCatching {
+        android.media.MediaMetadataRetriever().use { r ->
+            r.setDataSource(file.path)
+            fun tag(key: Int) = r.extractMetadata(key)
+            tag(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { rows += "Length" to formatDuration(it) }
+            val w = tag(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val h = tag(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            if (w != null && h != null) rows += "Resolution" to "$w × $h"
+        }
+    }
+    return rows
 }
 
 private fun imageInfo(file: File): List<Pair<String, String>> {

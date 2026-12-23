@@ -2,11 +2,13 @@
 
 Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-**Stand:** 0.1, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
+**Stand:** 0.2, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
 - Viewer für Bilder, PDF, Text (mit Bearbeiten) und Markdown
+- Galerie mit Zeitleiste, Alben, Favoriten und Filtern, eigenes Icon "NFD Gallery" (abschaltbar)
+- Videoplayer
 - Auswählbar als Standard-App unter Settings > Set as default
 
 ## Installieren und aktualisieren
@@ -36,7 +38,7 @@ NFD Gallery als Standard für JPEG-Fotos wählen. Google Photos darf nicht insta
 
 ## Geplant
 
-0.2 Galerie, Video und zweites Icon. 0.3 Audio, APK-Installation, zwei Ordner nebeneinander. 0.4 Speicheranalyse, Duplikate,
+0.3 Audio, APK-Installation, zwei Ordner nebeneinander. 0.4 Speicheranalyse, Duplikate,
 Zuschneiden. 0.5 Tresor.
 
 ## Wo was steht

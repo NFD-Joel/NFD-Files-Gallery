@@ -19,6 +19,9 @@ class Prefs(context: Context) {
     var trashDays: Int
         get() = p.getInt("trashDays", 30)
         set(v) = p.edit { putInt("trashDays", v) }
+    var galleryColumns: Int
+        get() = p.getInt("galleryColumns", 4)
+        set(v) = p.edit { putInt("galleryColumns", v) }
     var favorites: List<File>
         get() = files("favorites")
         set(v) = store("favorites", v)
