@@ -232,4 +232,34 @@ class CoreTest {
         assertEquals("0:08", formatDuration(8_900))
         assertEquals("1:01:05", formatDuration(3_665_000))
     }
+
+    @Test fun datesFromNames() {
+        val zone = java.time.ZoneId.of("America/Asuncion")
+        fun ms(t: String) = java.time.LocalDateTime.parse(t).atZone(zone).toInstant().toEpochMilli()
+        val copied = ms("2026-12-10T09:00:00")
+        fun day(name: String) = timeFromName(name, copied, zone)?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() }
+        assertEquals("2023-12-24T15:30:12", day("IMG_20231224_153012.jpg"))
+        assertEquals("2023-12-24T15:30:12", day("IMG20231224153012.jpg"))
+        assertEquals("2023-12-24T15:30:12", day("Screenshot_2023-12-24-15-30-12-123_com.app.png"))
+        assertEquals("2023-12-24T15:30:12", day("WhatsApp Image 2023-12-24 at 15.30.12.jpeg"))
+        assertEquals("2023-12-24T12:00:07", day("IMG-20231224-WA0007.jpg"))
+        assertEquals("2024-07-01T08:00", day("PXL_20240701_120000123.jpg"))
+        assertEquals("2026-12-10T09:00", day("VID-20261210-WA0001.mp4"))
+        assertEquals("2023-12-24", day("FB_IMG_1703430000000.jpg")!!.take(10))
+        for (n in listOf("DSC_0001.jpg", "20991224_000000.jpg", "IMG_20231399.jpg", "12345678901234567.jpg", "20230231.jpg")) assertNull(n, day(n))
+        assertEquals(ms("2023-12-24T15:30:12"), timeFromExif("2023:12:24 15:30:12", zone))
+        assertNull(timeFromExif("0000:00:00 00:00:00", zone))
+        assertNull(timeFromVideo("19040101T000000.000Z"))
+        assertEquals(1703431812000, timeFromVideo("20231224T153012.000Z"))
+    }
+
+    @Test fun whatsAppFolders() {
+        fun wa(p: String) = Media(1, File(p), 0, 0, false).isWhatsApp()
+        val base = "/storage/emulated/0"
+        assertTrue(wa("$base/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/a.jpg"))
+        assertTrue(wa("$base/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Documents/a.png"))
+        assertTrue(wa("$base/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/a.mp4"))
+        assertTrue(wa("$base/WhatsApp/Media/WhatsApp Video/a.mp4"))
+        assertFalse(wa("$base/DCIM/Camera/WhatsApp.jpg"))
+    }
 }

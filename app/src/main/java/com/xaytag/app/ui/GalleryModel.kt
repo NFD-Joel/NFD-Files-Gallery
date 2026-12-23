@@ -17,6 +17,7 @@ import com.xaytag.app.core.Media
 import com.xaytag.app.core.MediaFilter
 import com.xaytag.app.core.albums
 import com.xaytag.app.core.filtered
+import com.xaytag.app.core.isWhatsApp
 import com.xaytag.app.core.timeline
 import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.Prefs
@@ -25,6 +26,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -71,11 +73,23 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
             if (list == null) error = "Could not read your photos"
             all = list ?: all.orEmpty()
             arrange()
+            // Erst anzeigen, dann fehlende Aufnahmedaten nachlesen. Das dauert nur beim ersten Mal.
+            if (list != null) {
+                val better = withContext(Dispatchers.IO) {
+                    val job = coroutineContext
+                    if (MediaLibrary.readDates(getApplication(), list) { job.ensureActive() }) MediaLibrary.load(getApplication()) else null
+                }
+                if (better != null) {
+                    all = better
+                    arrange()
+                }
+            }
         }
     }
 
     private suspend fun arrange() {
-        val list = all ?: return
+        val whatsApp = prefs.showWhatsApp
+        val list = (all ?: return).let { a -> if (whatsApp) a else withContext(Dispatchers.Default) { a.filterNot { it.isWhatsApp() } } }
         val dir = album
         val kind = filter
         val (groups, shown) = withContext(Dispatchers.Default) {

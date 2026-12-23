@@ -24,6 +24,7 @@ import com.xaytag.app.core.SortBy
 import com.xaytag.app.core.kindOf
 import com.xaytag.app.core.kindOfMime
 import com.xaytag.app.core.listFolder
+import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.Prefs
 import com.xaytag.app.data.displayName
 import com.xaytag.app.data.resolveUri
@@ -109,7 +110,13 @@ private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gal
                 val name = found.file?.name ?: displayName(context, uri)
                 val kind = kindOfMime(type ?: context.contentResolver.getType(uri), name)
                 val file = found.file
-                if (file != null && !found.pending) load(file, kind, SortBy.DATE, true, false) else Loaded.One(Source(name, null, uri), kind)
+                // Gleiche Reihenfolge wie in der Galerie, damit alte Fotos nicht zwischen neuen auftauchen.
+                val album = if (file != null && !found.pending && (kind == Kind.IMAGE || kind == Kind.VIDEO)) {
+                    runCatching { MediaLibrary.load(context) }.getOrDefault(emptyList()).filter { it.file.parentFile == file.parentFile }
+                } else emptyList()
+                val index = album.indexOfFirst { it.file == file }
+                if (index >= 0) Loaded.Images(album.map { Source(it.file.name, it.file, null, it.isVideo) }, index)
+                else if (file != null && !found.pending) load(file, kind, SortBy.DATE, true, false) else Loaded.One(Source(name, null, uri), kind)
             } else Loaded.Nothing
         }
     }

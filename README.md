@@ -36,6 +36,10 @@ NFD Gallery als Standard für JPEG-Fotos wählen. Google Photos darf nicht insta
 - Wird ein ganzer Ordner gelöscht, kommt er am Stück in den Papierkorb der App.
 - Originale werden nie verändert. Gedrehte Bilder entstehen als Kopie.
 
+## Datum in der Galerie
+
+Reihenfolge: Aufnahmedatum von Android, dann Datum im Dateinamen, dann Aufnahmedatum in der Datei, zuletzt das Änderungsdatum.
+
 ## Geplant
 
 0.3 Audio, APK-Installation, zwei Ordner nebeneinander. 0.4 Speicheranalyse, Duplikate,

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -113,8 +114,7 @@ private fun dayLabel(date: LocalDate): String {
     return when {
         date == today -> "Today"
         date == today.minusDays(1) -> "Yesterday"
-        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
-        else -> date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+        else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy"))
     }
 }
 
@@ -131,6 +131,7 @@ fun GalleryScreen(model: MainViewModel, gallery: GalleryModel) {
             gallery.error = null
         }
     }
+    LaunchedEffect(model.settingsVersion) { gallery.refresh() }
     BackHandler(selected.isNotEmpty() || album != null) {
         if (selected.isNotEmpty()) gallery.selection = emptySet() else gallery.openAlbum(null)
     }
@@ -155,12 +156,13 @@ fun GalleryScreen(model: MainViewModel, gallery: GalleryModel) {
                     album != null -> TopAppBar(
                         title = { Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         navigationIcon = { IconButton({ gallery.openAlbum(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                        actions = { TextButton({ model.open(Screen.Folder(album)) }) { Text("Open folder") } },
+                        actions = { TextButton({ model.openFromGallery(Screen.Folder(album)) }) { Text("Open folder") } },
                     )
                     else -> TopAppBar(
                         title = { Text("NFD Gallery") },
                         actions = {
                             TextButton({ gallery.showAlbums = !gallery.showAlbums }) { Text(if (gallery.showAlbums) "Photos" else "Albums") }
+                            IconButton({ model.openFromGallery(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
                         },
                     )
                 }

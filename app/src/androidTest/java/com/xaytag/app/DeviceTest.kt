@@ -56,6 +56,8 @@ class DeviceTest {
         dir.deleteRecursively()
         dir.mkdirs()
         shots.mkdirs()
+        // Eigene Bildschirmfotos aus der Galerie heraushalten.
+        File(shots, ".nomedia").createNewFile()
     }
 
     @After fun tearDown() {
@@ -367,5 +369,34 @@ class DeviceTest {
         openFolder(dir)
         tap("kaputt.mp4")
         see("can't be played")
+    }
+
+    /** Alte Fotos mit neuem Änderungsdatum, wie nach dem Kopieren auf ein neues Handy. */
+    @Test fun oldPhotosAndWhatsApp() {
+        val old = photo("DSC_1.jpg", Color.rgb(90, 40, 120))
+        android.media.ExifInterface(old).apply {
+            setAttribute("DateTimeOriginal", "2023:12:20 10:00:00")
+            saveAttributes()
+        }
+        photo("Neu.jpg", Color.rgb(30, 110, 90))
+        val chat = File(dir, "WhatsApp Images").apply { mkdirs() }
+        photo("x.jpg", Color.rgb(20, 140, 60)).renameTo(File(chat, "IMG-20221224-WA0003.jpg"))
+        com.xaytag.app.data.rescan(context, listOf(dir))
+        Thread.sleep(3000)
+        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        desc("Neu.jpg")
+        see("Dec 20, 2023")
+        see("Dec 24, 2022")
+        shot("25-years")
+        tap("Settings")
+        androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView("Show WhatsApp media")
+        tap("Show WhatsApp media")
+        shot("26-whatsapp")
+        device.pressBack()
+        desc("DSC_1.jpg")
+        assertTrue(device.wait(Until.gone(By.desc("IMG-20221224-WA0003.jpg")), 8000))
+        assertFalse(device.hasObject(By.textContains("2022")))
+        assertTrue(File(chat, "IMG-20221224-WA0003.jpg").exists())
+        com.xaytag.app.data.Prefs(context).showWhatsApp = true
     }
 }

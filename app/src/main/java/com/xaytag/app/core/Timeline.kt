@@ -14,12 +14,20 @@ data class Media(
     val isVideo: Boolean,
     val duration: Long = 0,
     val favorite: Boolean = false,
+    /** Kein Aufnahmedatum gefunden, [time] ist nur das Änderungsdatum. */
+    val guessed: Boolean = false,
 )
 
 enum class MediaFilter { ALL, FAVORITES, VIDEOS, SCREENSHOTS }
 
 fun Media.isScreenshot(): Boolean =
     file.path.contains("/Screenshots/", ignoreCase = true) || file.name.startsWith("Screenshot", ignoreCase = true)
+
+private val WHATSAPP = setOf("com.whatsapp", "com.whatsapp.w4b", "whatsapp", "whatsapp business", "whatsapp images", "whatsapp video")
+
+/** Alles, was WhatsApp ablegt: Fotos, Videos, GIFs und als Dokument geschickte Bilder. */
+fun Media.isWhatsApp(): Boolean =
+    generateSequence(file.parentFile) { it.parentFile }.any { it.name.lowercase() in WHATSAPP }
 
 fun List<Media>.filtered(filter: MediaFilter): List<Media> = when (filter) {
     MediaFilter.ALL -> this

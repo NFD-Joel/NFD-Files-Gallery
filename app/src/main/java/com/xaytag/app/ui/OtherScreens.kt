@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -100,6 +102,15 @@ private val DEFAULT_TYPES = listOf(
     "GIF images" to "image/gif", "MP4 videos" to "video/mp4", "PDF" to "application/pdf", "Text" to "text/plain", "Markdown" to "text/markdown",
 )
 
+/** Die ganze Zeile schaltet um, nicht nur der kleine Schalter. */
+@Composable
+private fun SwitchRow(title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) = ListItem(
+    headlineContent = { Text(title) },
+    supportingContent = text?.let { { Text(it) } },
+    trailingContent = { Switch(on, null) },
+    modifier = Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange),
+)
+
 @Composable
 fun SettingsScreen(model: MainViewModel) {
     val context = LocalContext.current
@@ -142,30 +153,27 @@ fun SettingsScreen(model: MainViewModel) {
             }
             item { Header("Gallery") }
             item {
+                val whatsApp = remember(model.settingsVersion) { model.prefs.showWhatsApp }
+                SwitchRow(
+                    "Show WhatsApp media", "Photos, videos and documents from WhatsApp. When off, they stay on your phone and in Files.", whatsApp,
+                ) { model.prefs.showWhatsApp = it; model.changed() }
+            }
+            item {
                 val pm = context.packageManager
                 val icon = remember { ComponentName(context, MainActivity.GALLERY_LAUNCHER) }
                 var shown by remember { mutableStateOf(pm.getComponentEnabledSetting(icon) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
-                ListItem(
-                    headlineContent = { Text("Own icon for NFD Gallery") },
-                    supportingContent = { Text("The gallery stays available inside NFD Files.") },
-                    trailingContent = {
-                        Switch(shown, {
-                            shown = it
-                            pm.setComponentEnabledSetting(
-                                icon,
-                                if (it) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                                PackageManager.DONT_KILL_APP,
-                            )
-                        })
-                    },
-                )
+                SwitchRow("Own icon for NFD Gallery", "The gallery stays available inside NFD Files.", shown) {
+                    shown = it
+                    pm.setComponentEnabledSetting(
+                        icon,
+                        if (it) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
             }
             item { Header("Files") }
             item {
-                ListItem(
-                    headlineContent = { Text("Show hidden files") },
-                    trailingContent = { Switch(hidden, { model.prefs.showHidden = it; model.changed() }) },
-                )
+                SwitchRow("Show hidden files", null, hidden) { model.prefs.showHidden = it; model.changed() }
             }
             item {
                 Box {

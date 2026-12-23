@@ -57,6 +57,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val screen: Screen get() = stack.last()
 
+    private var galleryDepth = -1
     var tab by mutableStateOf(Tab.FILES)
     var access by mutableStateOf(hasAllFiles())
         private set
@@ -148,6 +149,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    /** Zurück führt danach wieder in die Galerie. */
+    fun openFromGallery(next: Screen) {
+        val depth = stack.size
+        open(next)
+        galleryDepth = depth
+    }
+
     /** Springt in der Pfadleiste nach oben, ohne den Verlauf zu verlängern. */
     fun jumpTo(dir: File) {
         val index = stack.indexOfLast { it is Screen.Folder && it.dir == dir }
@@ -163,6 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun goHome() {
+        galleryDepth = -1
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
         selection = emptySet()
         refresh()
@@ -179,6 +188,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             listStates.remove(it.dir.path)
             gridStates.remove(it.dir.path)
         }
+        if (stack.size == galleryDepth) tab = Tab.GALLERY
+        if (stack.size <= galleryDepth) galleryDepth = -1
         items = null
         refresh()
         return true
