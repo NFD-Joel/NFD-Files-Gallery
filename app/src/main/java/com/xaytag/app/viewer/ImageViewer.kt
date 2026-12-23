@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,16 +69,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.xaytag.app.MainActivity
 import com.xaytag.app.R
-import com.xaytag.app.core.Conflict
-import com.xaytag.app.core.FileOps
-import com.xaytag.app.core.extension
 import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.formatSize
-import com.xaytag.app.core.freeFile
-import com.xaytag.app.core.rotatedOrientation
+import com.xaytag.app.data.Edited
+import com.xaytag.app.data.ImageEditor
 import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.TrashBin
-import com.xaytag.app.data.rescan
 import com.xaytag.app.data.shareIntent
 import com.xaytag.app.ui.ConfirmDialog
 import com.xaytag.app.ui.InfoDialog
@@ -84,7 +82,6 @@ import com.xaytag.app.ui.formatDate
 import com.xaytag.app.ui.openElsewhere
 import com.xaytag.app.ui.toast
 import java.io.File
-import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
@@ -109,7 +106,37 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
     var delete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val current = list.getOrNull(pager.currentPage)
+    var crop by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(current) { turns = 0 }
+
+    /** Zeigt nach dem Speichern die neue Fassung. Eine Kopie kommt direkt hinter das Original. */
+    fun edited(old: Source, result: Edited) {
+        toast(context, result.message)
+        val fresh = Source(result.file.name, result.file, null, stamp = System.nanoTime())
+        list = if (result.file == old.file) list.map { if (it == old) fresh else it }
+        else list.flatMap { if (it == old) listOf(it, fresh) else listOf(it) }
+    }
+
+    fun saveRotation() {
+        val source = current ?: return
+        val file = source.file ?: return
+        val by = turns
+        saving = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { ImageEditor.rotate(context, file, by) } }
+            saving = false
+            result.onSuccess { edited(source, it) }.onFailure { toast(context, it.message ?: "Could not save") }
+        }
+    }
+
+    if (crop && current?.file != null) {
+        CropScreen(current.file, turns, { crop = false }) {
+            crop = false
+            edited(current, it)
+        }
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, key = { list[it].file?.path ?: list[it].uri.toString() }, pageSpacing = 16.dp) { page ->
@@ -121,6 +148,10 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
             TopAppBar(
                 title = { Text(current?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    if (saving) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), color = Color.White)
+                    else if (turns % 4 != 0 && current?.file != null) Button(::saveRotation, Modifier.padding(end = 8.dp)) { Text("Save") }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0x99000000), titleContentColor = Color.White,
                     navigationIconContentColor = Color.White, actionIconContentColor = Color.White,
@@ -133,8 +164,9 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
                 Modifier.fillMaxWidth().background(Color(0x99000000)).navigationBarsPadding().padding(8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                if (current?.video != true) IconButton({ turns++ }) { Icon(painterResource(R.drawable.rotate), "Rotate", tint = Color.White) }
+                if (current?.video != true) IconButton({ turns++ }, enabled = !saving) { Icon(painterResource(R.drawable.rotate), "Rotate", tint = Color.White) }
                 if (file != null) {
+                    if (current.video != true) IconButton({ crop = true }, enabled = !saving) { Icon(painterResource(R.drawable.crop), "Crop", tint = Color.White) }
                     var favorite by remember(file) { mutableStateOf(false) }
                     LaunchedEffect(file) { favorite = withContext(Dispatchers.IO) { MediaLibrary.isFavorite(context, file) } }
                     IconButton({
@@ -164,16 +196,6 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
                             DropdownMenuItem({ Text("Open with another app") }, {
                                 menu = false
                                 openElsewhere(context, file)
-                            })
-                            if (!current.video) DropdownMenuItem({ Text("Save rotated copy") }, enabled = turns % 4 != 0, onClick = {
-                                menu = false
-                                val by = turns
-                                scope.launch {
-                                    val text = withContext(Dispatchers.IO) {
-                                        runCatching { "Saved as ${saveRotated(context, file, by).name}" }.getOrElse { it.message ?: "Could not save" }
-                                    }
-                                    toast(context, text)
-                                }
                             })
                         }
                     }
@@ -217,6 +239,7 @@ private fun decode(context: Context, source: Source): Drawable {
 private fun ZoomImage(source: Source, turns: Int, onTap: () -> Unit) {
     val context = LocalContext.current
     val picture by produceState<Picture?>(null, source) {
+        value = null
         value = withContext(Dispatchers.IO) {
             var last: Throwable? = null
             // Nur eine Adresse ohne Datei kann noch im Entstehen sein, etwa direkt aus der Kamera.
@@ -291,27 +314,6 @@ private fun ZoomImage(source: Source, turns: Int, onTap: () -> Unit) {
                 )
             }
         }
-    }
-}
-
-/** Dreht nur die Angabe zur Ausrichtung in einer Kopie. Das Original und die Bildqualität bleiben unverändert. */
-private fun saveRotated(context: Context, file: File, turns: Int): File {
-    if (extension(file.name) !in setOf("jpg", "jpeg", "png", "webp")) throw IOException("Rotated copies work for JPEG, PNG and WebP only")
-    val temp = File(context.cacheDir, "rotate").apply { deleteRecursively(); mkdirs() }
-    try {
-        val name = freeFile(file.parentFile!!, "${file.nameWithoutExtension}_rotated.${file.extension}").name
-        val work = File(temp, name)
-        file.copyTo(work)
-        ExifInterface(work).apply {
-            val old = getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            setAttribute(ExifInterface.TAG_ORIENTATION, rotatedOrientation(old, turns).toString())
-            saveAttributes()
-        }
-        val saved = FileOps.copy(listOf(work), file.parentFile!!, Conflict.KEEP_BOTH).single()
-        rescan(context, listOf(saved))
-        return saved
-    } finally {
-        temp.deleteRecursively()
     }
 }
 

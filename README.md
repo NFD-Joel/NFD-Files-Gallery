@@ -2,13 +2,15 @@
 
 Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-**Stand:** 0.3, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
+**Stand:** 0.4, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
 - Viewer für Bilder, PDF, Text (mit Bearbeiten) und Markdown
 - Galerie mit Zeitleiste, Alben, Favoriten und Filtern, eigenes Icon "NFD Gallery" (abschaltbar)
 - Videoplayer
+- Bilder drehen und zuschneiden
+- Speicheranalyse und Suche nach doppelten Dateien (Vergleich des ganzen Inhalts)
 - Audioplayer, läuft im Hintergrund weiter
 - APK-Infos mit Berechtigungen und Signaturvergleich, Installation über Android
 - Auswählbar als Standard-App unter Settings > Set as default
@@ -36,7 +38,9 @@ NFD Gallery als Standard für JPEG-Fotos wählen. Google Photos darf nicht insta
 
 - Fotos und Videos landen im Papierkorb von Android, nicht in einem eigenen. Andere Apps sehen sie dann als gelöscht.
 - Wird ein ganzer Ordner gelöscht, kommt er am Stück in den Papierkorb der App.
-- Originale werden nie verändert. Gedrehte Bilder entstehen als Kopie.
+- Gespeicherte Drehungen ändern die Datei selbst. Immich erkennt sie dadurch als neues Bild und lädt sie noch einmal hoch.
+  Die alte Fassung bleibt auf dem Server, bis man sie dort löscht.
+- Beim Zuschneiden mit "Replace" kommt das Original in den Papierkorb von Android.
 
 ## Datum in der Galerie
 
@@ -44,7 +48,7 @@ Reihenfolge: Aufnahmedatum von Android, dann Datum im Dateinamen, dann Aufnahmed
 
 ## Geplant
 
-0.4 Speicheranalyse, Duplikate, Zuschneiden. 0.5 Tresor.
+0.5 Tresor.
 
 ## Wo was steht
 

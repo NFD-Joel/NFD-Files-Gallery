@@ -43,6 +43,7 @@ sealed interface Screen {
     data class Search(val dir: File) : Screen
     data object Trash : Screen
     data object Settings : Screen
+    data object Storage : Screen
 }
 
 enum class Tab { FILES, GALLERY }
@@ -132,7 +133,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is Screen.Search -> runSearch(query)
-            Screen.Settings -> {}
+            Screen.Settings, Screen.Storage -> {}
         }
     }
 

@@ -205,12 +205,9 @@ class DeviceTest {
         see("A.jpg")
         tap("Rotate")
         shot("07-rotated")
-        tap("More")
-        tap("Save rotated copy")
-        Thread.sleep(2000)
-        assertTrue(File(dir, "A_rotated.jpg").exists())
-        assertEquals("6", android.media.ExifInterface(File(dir, "A_rotated.jpg")).getAttribute("Orientation"))
-        assertEquals(null, android.media.ExifInterface(first).getAttribute("Orientation")?.takeIf { it != "0" && it != "1" })
+        tap("Save")
+        see("A.jpg")
+        waitFor("Drehung nicht gespeichert") { android.media.ExifInterface(first).getAttribute("Orientation") == "6" }
         tap("Details")
         see("Resolution")
         shot("08-details")
@@ -462,5 +459,105 @@ class DeviceTest {
         openFolder(dir)
         tap("Kaputt.apk")
         see("not a complete APK")
+    }
+
+    private fun decoded(file: File): Bitmap = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(file)) { d, _, _ ->
+        d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+
+    private fun near(a: Int, b: Int) = kotlin.math.abs(Color.red(a) - Color.red(b)) + kotlin.math.abs(Color.green(a) - Color.green(b)) + kotlin.math.abs(Color.blue(a) - Color.blue(b)) < 60
+
+    /** Vier Farben in den Ecken, damit Drehung und Ausschnitt eindeutig sind. */
+    private fun corners(name: String, format: Bitmap.CompressFormat): File {
+        val b = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888)
+        val p = Paint()
+        Canvas(b).apply {
+            p.color = Color.RED; drawRect(0f, 0f, 400f, 200f, p)
+            p.color = Color.GREEN; drawRect(400f, 0f, 800f, 200f, p)
+            p.color = Color.BLUE; drawRect(0f, 200f, 400f, 400f, p)
+            p.color = Color.YELLOW; drawRect(400f, 200f, 800f, 400f, p)
+        }
+        return File(dir, name).apply { outputStream().use { b.compress(format, 95, it) } }
+    }
+
+    @Test fun rotationStays() = kotlinx.coroutines.runBlocking {
+        for (file in listOf(corners("R.jpg", Bitmap.CompressFormat.JPEG), corners("R.png", Bitmap.CompressFormat.PNG), corners("R.webp", Bitmap.CompressFormat.WEBP_LOSSY))) {
+            com.xaytag.app.data.rescan(context, listOf(file))
+            mediaUri(file)
+            Thread.sleep(500)
+            val library = com.xaytag.app.data.MediaLibrary
+            library.setFavorite(context, file, true)
+            val time = file.lastModified()
+            com.xaytag.app.data.ImageEditor.rotate(context, file, 1)
+            val b = decoded(file)
+            assertEquals("${file.name} Breite", 400, b.width)
+            assertTrue(file.name, near(b.getPixel(100, 100), Color.BLUE) && near(b.getPixel(300, 100), Color.RED))
+            assertTrue(file.name, near(b.getPixel(100, 700), Color.YELLOW) && near(b.getPixel(300, 700), Color.GREEN))
+            assertTrue("Favorit verloren: ${file.name}", library.isFavorite(context, file))
+            assertTrue(file.lastModified() - time in 0..2000)
+            // So sieht es die Galerie
+            val media = library.load(context).single { it.file == file }
+            val thumb = context.contentResolver.loadThumbnail(library.uri(media), android.util.Size(384, 384), null).copy(Bitmap.Config.ARGB_8888, false)
+            assertTrue("Vorschau ${file.name}: ${thumb.width}x${thumb.height}", thumb.height > thumb.width)
+        }
+        // Zugeschnitten aus einem Foto, das selbst schon eine Ausrichtung trägt, und zusätzlich gedreht
+        val file = File(dir, "R.jpg")
+        val old = android.media.ExifInterface(file).apply { setAttribute("DateTimeOriginal", "2024:05:06 07:08:09"); saveAttributes() }
+        assertEquals("6", old.getAttribute("Orientation"))
+        val cut = com.xaytag.app.data.ImageEditor.crop(context, file, com.xaytag.app.core.CropRect(0f, 0f, 0.5f, 0.5f), 1, false).file
+        assertEquals("R_cropped.jpg", cut.name)
+        val c = decoded(cut)
+        assertEquals(400 to 200, c.width to c.height)
+        // Zweimal gedreht steht unten rechts (Gelb) oben links.
+        assertTrue(near(c.getPixel(200, 100), Color.YELLOW))
+        assertEquals("2024:05:06 07:08:09", android.media.ExifInterface(cut).getAttribute("DateTimeOriginal"))
+        val replaced = com.xaytag.app.data.ImageEditor.crop(context, file, com.xaytag.app.core.CropRect(0f, 0f, 1f, 0.5f), 0, true).file
+        assertEquals(file, replaced)
+        assertEquals(400, decoded(file).height)
+        assertTrue(TrashBin(context).systemItems().any { it.name == "R.jpg" })
+    }
+
+    @Test fun cropByHand() {
+        val file = corners("Hand.jpg", Bitmap.CompressFormat.JPEG)
+        com.xaytag.app.data.rescan(context, listOf(file))
+        openFolder(dir)
+        tap("Hand.jpg")
+        desc("Crop").click()
+        tap("Square")
+        val area = desc("Crop area").visibleBounds
+        device.drag(area.centerX(), area.centerY(), area.centerX() - 200, area.centerY(), 30)
+        shot("40-crop")
+        tap("Save copy")
+        waitFor("nicht gespeichert") { File(dir, "Hand_cropped.jpg").exists() }
+        val b = decoded(File(dir, "Hand_cropped.jpg"))
+        assertTrue("${b.width}x${b.height}", kotlin.math.abs(b.width - b.height) <= 2)
+        assertEquals(800, decoded(file).width)
+    }
+
+    @Test fun storageAndDuplicates() {
+        val a = photo("Original.jpg", Color.rgb(70, 90, 200))
+        val b = File(dir, "Zweite Kopie.jpg").also { a.copyTo(it) }
+        photo("Anderes.jpg", Color.rgb(200, 90, 70))
+        launchIcon("com.xaytag.app.MainActivity")
+        repeat(4) { if (!device.hasObject(By.text("Storage and duplicates"))) device.pressBack(); Thread.sleep(500) }
+        if (!device.hasObject(By.text("Storage and duplicates"))) launchIcon("com.xaytag.app.MainActivity")
+        tap("Storage and duplicates")
+        see("Apps and system")
+        shot("41-storage")
+        tap("Large files")
+        shot("42-large")
+        tap("Duplicates")
+        tap("Find duplicates")
+        see("extra copies")
+        tap("Select all extra copies")
+        see("1 file,")
+        shot("43-duplicates")
+        tap("Move to trash")
+        device.wait(Until.findObject(By.text("Move to trash?")), 5000)
+        Thread.sleep(500)
+        // Oben der Dialog, unten die Leiste
+        device.findObjects(By.text("Move to trash")).minByOrNull { it.visibleBounds.top }!!.click()
+        waitFor("nicht gelöscht") { a.exists() != b.exists() }
+        see("No duplicates found.")
     }
 }

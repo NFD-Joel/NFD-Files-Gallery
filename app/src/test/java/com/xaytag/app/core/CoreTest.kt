@@ -271,4 +271,83 @@ class CoreTest {
         assertEquals(ApkState.OLDER, apkState(3, setOf("a"), 4, setOf("a")))
         assertEquals(ApkState.OTHER_KEY, apkState(9, setOf("x"), 4, setOf("a")))
     }
+
+    @Test fun cropMath() {
+        val full = CropRect()
+        assertTrue(full.isFull)
+        assertEquals(CropRect(0.2f, 0.1f, 1f, 1f), full.resized(-1, -1, 0.2f, 0.1f))
+        assertEquals(CropRect(0f, 0f, 1f, 1f), full.resized(1, 1, 5f, 5f))
+        assertEquals(0.05f, full.resized(-1, 0, 5f, 0f).width, 1e-5f)
+        assertEquals(CropRect(0f, 0f, 0.5f, 0.5f), CropRect(0.2f, 0.3f, 0.7f, 0.8f).moved(-9f, -9f))
+        val wide = CropRect.centered(0.5f)
+        assertEquals(CropRect(0.25f, 0f, 0.75f, 1f), wide)
+        for ((sx, sy) in listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)) for (d in listOf(-0.3f, 0.1f, 2f)) {
+            val r = wide.resized(sx, sy, d, d, 0.5f)
+            assertEquals(0.5f, r.width / r.height, 1e-3f)
+            assertTrue("$r", r.left >= -1e-6 && r.top >= -1e-6 && r.right <= 1.00001f && r.bottom <= 1.00001f)
+        }
+        // Oben rechts im einmal nach rechts gedrehten Bild lag vorher oben links.
+        assertEquals(CropRect(0f, 0f, 0.5f, 0.25f), CropRect(0.75f, 0f, 1f, 0.5f).beforeTurns(1))
+        val r = CropRect(0.125f, 0.25f, 0.5f, 0.75f)
+        assertEquals(r, r.beforeTurns(4))
+        assertEquals(CropRect(0.5f, 0.25f, 0.875f, 0.75f), r.beforeTurns(2))
+        assertEquals(r.beforeTurns(3), r.beforeTurns(-1))
+    }
+
+    private fun jpeg(little: Boolean, orientation: Int?): ByteArray {
+        fun s(v: Int) = if (little) byteArrayOf(v.toByte(), (v shr 8).toByte()) else byteArrayOf((v shr 8).toByte(), v.toByte())
+        fun l(v: Int) = if (little) s(v) + byteArrayOf(0, 0) else byteArrayOf(0, 0) + s(v)
+        var ifd = l(8) + s(if (orientation == null) 1 else 2) + s(0x0100) + s(3) + l(1) + s(100) + s(0)
+        if (orientation != null) ifd += s(0x0112) + s(3) + l(1) + s(orientation) + s(0)
+        val tiff = (if (little) "II" else "MM").toByteArray() + s(42) + ifd + l(0)
+        val body = "Exif".toByteArray() + byteArrayOf(0, 0) + tiff
+        fun seg(m: Int, b: ByteArray) = byteArrayOf(-1, m.toByte(), ((b.size + 2) shr 8).toByte(), (b.size + 2).toByte()) + b
+        return byteArrayOf(-1, 0xD8.toByte()) + seg(0xE0, ByteArray(14)) + seg(0xE1, body) + seg(0xDA, ByteArray(10)) + ByteArray(500) { it.toByte() }
+    }
+
+    @Test fun jpegOrientationChangesOnlyTwoBytes() {
+        for (little in listOf(true, false)) {
+            val before = jpeg(little, 1)
+            val f = File(tmp.root, "o.jpg").apply { writeBytes(before) }
+            assertEquals(1, patchJpegOrientation(f) { rotatedOrientation(it, 1) })
+            val after = f.readBytes()
+            assertEquals(before.size, after.size)
+            assertEquals(1, before.indices.count { before[it] != after[it] })
+            assertEquals(6, patchJpegOrientation(f) { rotatedOrientation(it, 3) })
+            assertArrayEquals(before, f.readBytes())
+            f.writeBytes(jpeg(little, null))
+            assertNull(patchJpegOrientation(f) { 6 })
+            assertArrayEquals(jpeg(little, null), f.readBytes())
+        }
+        for (bad in listOf(ByteArray(0), byteArrayOf(-1, 0xD8.toByte()), jpeg(true, 1).copyOf(30), ByteArray(300) { 7 })) {
+            val f = File(tmp.root, "b.jpg").apply { writeBytes(bad) }
+            assertNull(patchJpegOrientation(f) { 6 })
+            assertArrayEquals(bad, f.readBytes())
+        }
+    }
+
+    @Test fun duplicatesNeedSameContent() {
+        val data = ByteArray(200_000) { (it * 31).toByte() }
+        fun put(path: String, bytes: ByteArray, time: Long) = file(path).apply { writeBytes(bytes); setLastModified(time) }
+        val copy = put("Download/kopie.jpg", data, 1_600_000_000_000)
+        val original = put("DCIM/Camera/a.jpg", data, 1_700_000_000_000)
+        // Gleicher Anfang und gleiche Größe, aber ein anderes Byte am Ende
+        put("Download/fast.jpg", data.copyOf().also { it[199_999]++ }, 1_600_000_000_000)
+        put("Download/klein1.txt", ByteArray(10), 0); put("Download/klein2.txt", ByteArray(10), 0)
+        put("$TRASH_DIR/x/content/a.jpg", data, 0)
+        val a = analyze(tmp.root)
+        assertEquals(200_000L, a.trash)
+        assertEquals(5, a.files.size)
+        assertEquals(600_000L, a.usage.first { it.kind == Kind.IMAGE }.size)
+        val group = findDuplicates(a.files).single()
+        assertEquals(listOf(original, copy), group.files.map { it.file })
+        assertEquals(200_000L, group.wasted)
+
+        assertEquals(listOf(copy), safeToDelete(listOf(group), setOf(copy)))
+        assertTrue(safeToDelete(listOf(group), setOf(copy, original)).isEmpty())
+        original.appendText("x")
+        assertTrue(safeToDelete(listOf(group), setOf(copy)).isEmpty())
+        original.delete()
+        assertTrue(safeToDelete(listOf(group), setOf(copy)).isEmpty())
+    }
 }

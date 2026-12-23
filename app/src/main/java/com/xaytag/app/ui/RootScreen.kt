@@ -78,6 +78,7 @@ fun RootScreen(model: MainViewModel, gallery: GalleryModel) {
             is Screen.Search -> SearchScreen(model, s.dir)
             Screen.Trash -> TrashScreen(model)
             Screen.Settings -> SettingsScreen(model)
+            Screen.Storage -> StorageScreen(model)
         }
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp)) {
             SnackbarHost(snackbar)
@@ -168,6 +169,13 @@ private fun HomeScreen(model: MainViewModel) {
                     val dir = File(main, path)
                     if (dir.isDirectory) Place(label, null) { model.open(Screen.Folder(dir)) }
                 }
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text("Storage and duplicates") },
+                    leadingContent = { Icon(painterResource(R.drawable.storage), null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { model.open(Screen.Storage) },
+                )
             }
             item { Place("Trash", Icons.Default.Delete) { model.open(Screen.Trash) } }
             if (model.favorites.isNotEmpty()) {

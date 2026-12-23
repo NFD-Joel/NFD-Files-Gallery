@@ -36,7 +36,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Eine Datei auf dem Speicher oder nur eine Adresse aus einer anderen App. */
-data class Source(val name: String, val file: File?, val uri: Uri?, val video: Boolean = false)
+/** [stamp] ändert sich nach dem Bearbeiten, damit das Bild neu geladen wird. */
+data class Source(val name: String, val file: File?, val uri: Uri?, val video: Boolean = false, val stamp: Long = 0)
 
 /** Reihenfolge aus der Galerie. Zu groß für die Übergabe zwischen zwei Bildschirmen. */
 object PagerList {
