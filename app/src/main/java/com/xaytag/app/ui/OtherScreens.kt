@@ -99,7 +99,8 @@ fun TrashScreen(model: MainViewModel) {
 
 private val DEFAULT_TYPES = listOf(
     "JPEG photos" to "image/jpeg", "PNG images" to "image/png", "WebP images" to "image/webp", "HEIC photos" to "image/heic",
-    "GIF images" to "image/gif", "MP4 videos" to "video/mp4", "PDF" to "application/pdf", "Text" to "text/plain", "Markdown" to "text/markdown",
+    "GIF images" to "image/gif", "MP4 videos" to "video/mp4", "MP3 audio" to "audio/mpeg", "OGG and Opus audio" to "audio/ogg",
+    "PDF" to "application/pdf", "Text" to "text/plain", "Markdown" to "text/markdown",
 )
 
 /** Die ganze Zeile schaltet um, nicht nur der kleine Schalter. */

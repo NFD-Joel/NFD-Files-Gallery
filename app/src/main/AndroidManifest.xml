@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Audio läuft bei ausgeschaltetem Bildschirm weiter. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Reicht eine APK an den Installer von Android weiter. Der fragt immer selbst nach. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Bringt der Videoplayer mit. Die App hat kein Internet und braucht das nicht. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
@@ -15,6 +20,11 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" android:scheme="content" />
+        </intent>
+        <!-- Zeigt bei einer APK, ob die App schon installiert ist. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
@@ -55,7 +65,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Namen der drei Aliasse nicht ändern, sonst verlieren Nutzer ihre Standard-App-Wahl. -->
+        <!-- Namen der vier Aliasse nicht ändern, sonst verlieren Nutzer ihre Standard-App-Wahl. -->
         <activity-alias
             android:name=".OpenImage"
             android:exported="true"
@@ -91,6 +101,21 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
+            android:name=".OpenAudio"
+            android:exported="true"
+            android:label="NFD Files"
+            android:targetActivity=".viewer.ViewerActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
             android:name=".OpenDocument"
             android:exported="true"
             android:label="NFD Files"
@@ -113,6 +138,15 @@
             android:name=".data.OperationService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".data.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

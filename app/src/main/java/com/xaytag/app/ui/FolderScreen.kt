@@ -80,6 +80,7 @@ import com.xaytag.app.core.toItem
 import com.xaytag.app.data.canAskNotifications
 import com.xaytag.app.data.plural
 import com.xaytag.app.data.shareIntent
+import com.xaytag.app.viewer.miniPlayerSpace
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -150,9 +151,9 @@ fun FolderScreen(model: MainViewModel, dir: File) {
                         }
                     }
                     if (grid) LazyVerticalGrid(
-                        GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), model.gridState(dir), contentPadding = PaddingValues(8.dp),
+                        GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), model.gridState(dir), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 8.dp + miniPlayerSpace),
                     ) { items(items, key = { it.name }) { Tile(it, it.file in selected, { click(it) }, { model.toggle(it.file) }) } }
-                    else LazyColumn(Modifier.fillMaxSize(), model.listState(dir)) {
+                    else LazyColumn(Modifier.fillMaxSize(), model.listState(dir), contentPadding = PaddingValues(bottom = miniPlayerSpace)) {
                         items(items, key = { it.name }) { RowItem(it, it.file in selected, null, { click(it) }, { model.toggle(it.file) }) }
                     }
                 }

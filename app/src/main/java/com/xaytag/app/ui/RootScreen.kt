@@ -53,6 +53,7 @@ import com.xaytag.app.R
 import com.xaytag.app.core.formatSize
 import com.xaytag.app.core.toItem
 import com.xaytag.app.data.Operations
+import com.xaytag.app.viewer.MiniPlayer
 import java.io.File
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -81,6 +82,7 @@ fun RootScreen(model: MainViewModel, gallery: GalleryModel) {
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp)) {
             SnackbarHost(snackbar)
             RunningCard()
+            if (model.selection.isEmpty() && gallery.selection.isEmpty()) MiniPlayer()
         }
     }
 }

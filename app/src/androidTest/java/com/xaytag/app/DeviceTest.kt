@@ -399,4 +399,68 @@ class DeviceTest {
         assertTrue(File(chat, "IMG-20221224-WA0003.jpg").exists())
         com.xaytag.app.data.Prefs(context).showWhatsApp = true
     }
+
+    private fun asset(name: String, target: String) =
+        inst.context.assets.open(name).use { i -> File(dir, target).outputStream().use { i.copyTo(it) } }
+
+    private val music get() = context.getSystemService(android.media.AudioManager::class.java).isMusicActive
+
+    private fun waitFor(what: String, ok: () -> Boolean) {
+        repeat(40) { if (ok()) return else Thread.sleep(250) }
+        throw AssertionError(what)
+    }
+
+    @Test fun audioInBackground() {
+        asset("song.mp3", "01 song.mp3")
+        asset("voice.ogg", "02 Sprachnachricht.ogg")
+        openFolder(dir)
+        tap("01 song.mp3")
+        see("Testlied")
+        see("NFD Band")
+        waitFor("spielt nicht") { music }
+        shot("30-audio")
+        desc("Repeat this file").click()
+        desc("Stop repeating")
+        device.pressHome()
+        device.sleep()
+        Thread.sleep(6000)
+        assertTrue("Stopp bei ausgeschaltetem Bildschirm", music)
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        device.openNotification()
+        see("Testlied")
+        shot("31-notification")
+        device.pressBack()
+        launchIcon("com.xaytag.app.MainActivity")
+        desc("Pause audio")
+        shot("32-mini")
+        tap("Testlied")
+        desc("Next").click()
+        see("02 Sprachnachricht")
+        desc("Pause").click()
+        waitFor("pausiert nicht") { !music }
+        tap("Stop")
+        assertTrue(device.wait(Until.gone(By.textContains("Sprachnachricht").pkg("com.android.systemui")), 5000))
+        fun service() = device.executeShellCommand("dumpsys activity services ${context.packageName}/com.xaytag.app.data.PlaybackService")
+        runCatching { waitFor("Dienst läuft noch") { !service().contains("ServiceRecord{") } }
+            .onFailure { android.util.Log.e("NFD", service()); throw it }
+    }
+
+    @Test fun apkInfoAndInstall() {
+        device.executeShellCommand("appops set ${context.packageName} REQUEST_INSTALL_PACKAGES allow")
+        File(context.packageCodePath).copyTo(File(dir, "App.apk"))
+        File(dir, "Kaputt.apk").writeText("nein")
+        openFolder(dir)
+        tap("App.apk")
+        see("already installed")
+        see("com.xaytag.files")
+        shot("33-apk")
+        tap("Install again")
+        assertTrue("Installer nicht offen", device.wait(Until.hasObject(By.pkg(java.util.regex.Pattern.compile(".*packageinstaller.*"))), 15_000))
+        shot("34-installer")
+        device.pressBack()
+        openFolder(dir)
+        tap("Kaputt.apk")
+        see("not a complete APK")
+    }
 }

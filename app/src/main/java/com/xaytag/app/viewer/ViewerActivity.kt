@@ -70,6 +70,10 @@ class ViewerActivity : ComponentActivity() {
         val path = if (external) null else intent.getStringExtra(EXTRA_PATH)
         val asText = !external && intent.getBooleanExtra(EXTRA_AS_TEXT, false)
         val gallery = !external && intent.getBooleanExtra(EXTRA_GALLERY, false)
+        if (!external && intent.getBooleanExtra(EXTRA_PLAYER, false)) {
+            setContent { AppTheme { Surface { AudioViewer(emptyList(), 0) { finish() } } } }
+            return
+        }
         setContent { AppTheme { Surface { Viewer(path, intent.data, intent.type, asText, gallery) { finish() } } } }
     }
 
@@ -77,12 +81,14 @@ class ViewerActivity : ComponentActivity() {
         const val EXTRA_PATH = "path"
         const val EXTRA_AS_TEXT = "asText"
         const val EXTRA_GALLERY = "gallery"
+        const val EXTRA_PLAYER = "player"
         const val SAMPLE = "nfd-default-check"
     }
 }
 
 private sealed interface Loaded {
     data class Images(val list: List<Source>, val start: Int) : Loaded
+    data class Sounds(val list: List<Source>, val start: Int) : Loaded
     data class One(val source: Source, val kind: Kind) : Loaded
     data object Nothing : Loaded
 }
@@ -123,7 +129,10 @@ private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gal
     when (val l = loaded) {
         null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
         is Loaded.Images -> DarkBars { ImageViewer(l.list, l.start, close) }
+        is Loaded.Sounds -> AudioViewer(l.list, l.start, close)
         is Loaded.One -> when (l.kind) {
+            Kind.AUDIO -> AudioViewer(listOf(l.source), 0, close)
+            Kind.APK -> ApkViewer(l.source, close)
             Kind.IMAGE, Kind.VIDEO -> DarkBars { ImageViewer(listOf(l.source.copy(video = l.kind == Kind.VIDEO)), 0, close) }
             Kind.PDF -> PdfViewer(l.source, close)
             Kind.MARKDOWN -> TextViewer(l.source, true, close)
@@ -146,6 +155,13 @@ private fun DarkBars(content: @Composable () -> Unit) {
 }
 
 private fun load(file: File, kind: Kind, sort: SortBy, descending: Boolean, hidden: Boolean): Loaded {
+    if (kind == Kind.AUDIO) {
+        // Der Rest des Ordners läuft danach weiter, in der Reihenfolge des Dateimanagers.
+        val list = file.parentFile?.let { listFolder(it, hidden, sort, descending) }.orEmpty()
+            .filter { it.kind == Kind.AUDIO }.map { Source(it.name, it.file, null) }
+        val index = list.indexOfFirst { it.file?.name == file.name }
+        return if (index < 0) Loaded.One(Source(file.name, file, null), kind) else Loaded.Sounds(list, index)
+    }
     if (kind != Kind.IMAGE && kind != Kind.VIDEO) return Loaded.One(Source(file.name, file, null), kind)
     val siblings = file.parentFile?.let { listFolder(it, hidden, sort, descending) }.orEmpty()
         .filter { it.kind == Kind.IMAGE || it.kind == Kind.VIDEO }.map { Source(it.name, it.file, null, it.kind == Kind.VIDEO) }

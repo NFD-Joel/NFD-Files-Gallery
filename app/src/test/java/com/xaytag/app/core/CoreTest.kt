@@ -262,4 +262,13 @@ class CoreTest {
         assertTrue(wa("$base/WhatsApp/Media/WhatsApp Video/a.mp4"))
         assertFalse(wa("$base/DCIM/Camera/WhatsApp.jpg"))
     }
+
+    @Test fun apkStates() {
+        assertEquals(ApkState.NEW, apkState(5, setOf("a"), null, emptySet()))
+        assertEquals(ApkState.UPDATE, apkState(5, setOf("a"), 4, setOf("a")))
+        assertEquals(ApkState.UPDATE, apkState(5, setOf("a", "b"), 4, setOf("a")))
+        assertEquals(ApkState.SAME, apkState(4, setOf("a"), 4, setOf("a")))
+        assertEquals(ApkState.OLDER, apkState(3, setOf("a"), 4, setOf("a")))
+        assertEquals(ApkState.OTHER_KEY, apkState(9, setOf("x"), 4, setOf("a")))
+    }
 }

@@ -93,6 +93,7 @@ import com.xaytag.app.data.shareIntent
 import com.xaytag.app.viewer.PagerList
 import com.xaytag.app.viewer.Source
 import com.xaytag.app.viewer.ViewerActivity
+import com.xaytag.app.viewer.miniPlayerSpace
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -260,6 +261,7 @@ private fun Photos(gallery: GalleryModel, cells: List<Cell>, state: LazyGridStat
                 }
             },
             state,
+            contentPadding = PaddingValues(bottom = miniPlayerSpace),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
