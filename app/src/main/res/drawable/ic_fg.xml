@@ -1,0 +1,7 @@
+<!-- Platzhalter: vier Kacheln. Das Motiv muss in der Mitte bleiben (21 bis 87), der Rand wird abgeschnitten. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36,36h16v16h-16z M56,36h16v16h-16z M36,56h16v16h-16z M56,56h16v16h-16z" />
+</vector>
