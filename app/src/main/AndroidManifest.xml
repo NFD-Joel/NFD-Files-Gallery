@@ -28,7 +28,11 @@
         </intent>
     </queries>
 
+    <!-- Tresor mit Fingerabdruck öffnen. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <application
+        android:name=".App"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="${appName}"

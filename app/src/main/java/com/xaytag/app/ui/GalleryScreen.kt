@@ -87,6 +87,7 @@ import com.xaytag.app.core.Cell
 import com.xaytag.app.core.Media
 import com.xaytag.app.core.MediaFilter
 import com.xaytag.app.core.formatDuration
+import com.xaytag.app.data.Vault
 import com.xaytag.app.data.mediaThumbnail
 import com.xaytag.app.data.plural
 import com.xaytag.app.data.shareIntent
@@ -230,6 +231,12 @@ private fun GalleryActions(model: MainViewModel, gallery: GalleryModel, files: L
                 TextButton({ more = true }) { Text("More") }
                 DropdownMenu(more, { more = false }) {
                     DropdownMenuItem({ Text("Remove from favorites") }, { more = false; gallery.favorite(files, false) })
+                    DropdownMenuItem({ Text("Move to vault") }, {
+                        more = false
+                        gallery.selection = emptySet()
+                        Vault.pending = files
+                        model.openFromGallery(Screen.Vault)
+                    })
                     DropdownMenuItem({ Text("Copy to…") }, { take(false) })
                     DropdownMenuItem({ Text("Move to…") }, { take(true) })
                 }

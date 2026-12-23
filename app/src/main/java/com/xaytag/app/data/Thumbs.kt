@@ -25,6 +25,7 @@ object Thumbs {
     }
 
     private fun key(item: Item) = "${item.file.path}|${item.modified}|${item.size}"
+    fun clear() = cache.evictAll()
     fun cached(key: String): Bitmap? = cache.get(key)
     fun cached(item: Item): Bitmap? = cached(key(item))
 

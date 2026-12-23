@@ -2,7 +2,7 @@
 
 Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-**Stand:** 0.4, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
+**Stand:** 0.5, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
@@ -11,6 +11,7 @@ Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Int
 - Videoplayer
 - Bilder drehen und zuschneiden
 - Speicheranalyse und Suche nach doppelten Dateien (Vergleich des ganzen Inhalts)
+- Tresor mit Passwort und Fingerabdruck
 - Audioplayer, läuft im Hintergrund weiter
 - APK-Infos mit Berechtigungen und Signaturvergleich, Installation über Android
 - Auswählbar als Standard-App unter Settings > Set as default
@@ -46,9 +47,15 @@ NFD Gallery als Standard für JPEG-Fotos wählen. Google Photos darf nicht insta
 
 Reihenfolge: Aufnahmedatum von Android, dann Datum im Dateinamen, dann Aufnahmedatum in der Datei, zuletzt das Änderungsdatum.
 
-## Geplant
+## Tresor
 
-0.5 Tresor.
+- Dateien liegen verschlüsselt in `.NFDVault` im internen Speicher (AES-256-GCM, Schlüssel aus dem Passwort per PBKDF2-HMAC-SHA256).
+  Aufbau: siehe `core/VaultFormat.kt`.
+- **Passwort vergessen heißt: Dateien weg.** Der Fingerabdruck ist nur eine Abkürzung und endet, sobald sich die Fingerabdrücke ändern.
+- Das Original wird erst gelöscht, wenn die verschlüsselte Fassung zurückgelesen wurde und übereinstimmt.
+- Der Ordner `.NFDVault` übersteht eine Neuinstallation. Für eine Sicherung den ganzen Ordner kopieren.
+- Grenzen: Gelöschte Originale lassen sich mit Spezialwerkzeug eventuell noch finden. Kopien auf Immich oder in Backups bleiben lesbar.
+  Andere Apps mit Zugriff auf alle Dateien können den Tresor nicht lesen, aber löschen.
 
 ## Wo was steht
 

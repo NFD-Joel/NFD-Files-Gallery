@@ -75,6 +75,7 @@ import com.xaytag.app.data.Edited
 import com.xaytag.app.data.ImageEditor
 import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.TrashBin
+import com.xaytag.app.data.Vault
 import com.xaytag.app.data.shareIntent
 import com.xaytag.app.ui.ConfirmDialog
 import com.xaytag.app.ui.InfoDialog
@@ -139,7 +140,7 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        HorizontalPager(pager, key = { list[it].file?.path ?: list[it].uri.toString() }, pageSpacing = 16.dp) { page ->
+        HorizontalPager(pager, key = { list[it].file?.path ?: list[it].vault?.file?.path ?: list[it].uri.toString() }, pageSpacing = 16.dp) { page ->
             val source = list[page]
             if (source.video) VideoPage(source, page == pager.settledPage, source == opened, bars) { bars = !bars }
             else ZoomImage(source, if (page == pager.currentPage) turns else 0) { bars = !bars }
@@ -193,6 +194,14 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
                                 )
                                 close()
                             })
+                            DropdownMenuItem({ Text("Move to vault") }, {
+                                menu = false
+                                Vault.pending = listOf(file)
+                                context.startActivity(
+                                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_VAULT, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                                close()
+                            })
                             DropdownMenuItem({ Text("Open with another app") }, {
                                 menu = false
                                 openElsewhere(context, file)
@@ -225,7 +234,8 @@ private sealed interface Picture {
 }
 
 private fun decode(context: Context, source: Source): Drawable {
-    val from = source.file?.let { ImageDecoder.createSource(it) } ?: ImageDecoder.createSource(context.contentResolver, source.uri!!)
+    val from = source.vault?.let { ImageDecoder.createSource(java.nio.ByteBuffer.wrap(Vault.bytes(it))) }
+        ?: source.file?.let { ImageDecoder.createSource(it) } ?: ImageDecoder.createSource(context.contentResolver, source.uri!!)
     return ImageDecoder.decodeDrawable(from) { decoder, header, _ ->
         val longest = max(header.size.width, header.size.height)
         if (longest > MAX_SIDE) {
@@ -243,9 +253,9 @@ private fun ZoomImage(source: Source, turns: Int, onTap: () -> Unit) {
         value = withContext(Dispatchers.IO) {
             var last: Throwable? = null
             // Nur eine Adresse ohne Datei kann noch im Entstehen sein, etwa direkt aus der Kamera.
-            repeat(if (source.file == null) 12 else 1) {
+            repeat(if (source.uri != null) 12 else 1) {
                 runCatching { decode(context, source) }.onSuccess { return@withContext Picture.Ready(it) }.onFailure { last = it }
-                if (source.file == null) delay(400)
+                if (source.uri != null) delay(400)
             }
             Picture.Failed(if (last is SecurityException) "No permission to open this picture." else "This picture can't be shown.")
         }

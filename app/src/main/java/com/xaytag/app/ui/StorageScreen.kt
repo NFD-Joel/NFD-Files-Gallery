@@ -158,7 +158,7 @@ class StorageModel(app: Application) : AndroidViewModel(app) {
             val here = a.files.filter { it.file.exists() }
             val names = here.mapTo(HashSet()) { it.file }
             val usage = here.groupBy { it.kind }.map { (k, l) -> com.xaytag.app.core.Usage(k, l.sumOf { it.size }, l.size) }.sortedByDescending { it.size }
-            Analysis(usage, here.sortedByDescending { it.size }.take(200), here, a.trash + (a.total - usage.sumOf { it.size })) to
+            Analysis(usage, here.sortedByDescending { it.size }.take(200), here, a.trash + (a.total - usage.sumOf { it.size }), a.vault) to
                 duplicates?.map { g -> g.copy(files = g.files.filter { it.file in names }) }?.filter { it.files.size > 1 }
         }
         analysis = left
@@ -264,7 +264,10 @@ private fun Overview(root: File, a: Analysis) {
     val total = remember(a) { root.totalSpace }
     val used = remember(a) { total - root.usableSpace }
     val rows = a.usage.map { Triple(LABELS[it.kind] ?: "Other files", it.size, plural(it.count, "file")) } +
-        listOf(Triple("Trash", a.trash, "Empty it to free the space"), Triple("Apps and system", (used - a.total - a.trash).coerceAtLeast(0), "Can't be read by other apps"))
+        listOf(
+            Triple("Trash", a.trash, "Empty it to free the space"), Triple("Vault", a.vault, "Encrypted files"),
+            Triple("Apps and system", (used - a.total - a.trash - a.vault).coerceAtLeast(0), "Can't be read by other apps"),
+        )
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = miniPlayerSpace)) {
         item { Text("${formatSize(used)} of ${formatSize(total)} used", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge) }
         items(rows.filter { it.second > 0 }) { (label, size, note) ->

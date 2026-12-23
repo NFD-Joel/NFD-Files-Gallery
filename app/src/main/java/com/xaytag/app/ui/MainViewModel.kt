@@ -24,6 +24,8 @@ import com.xaytag.app.data.Operations
 import com.xaytag.app.data.Prefs
 import com.xaytag.app.data.SystemTrashItem
 import com.xaytag.app.data.TrashBin
+import com.xaytag.app.data.Vault
+import com.xaytag.app.data.VaultEntry
 import com.xaytag.app.data.Volume
 import com.xaytag.app.data.hasAllFiles
 import com.xaytag.app.data.plural
@@ -44,6 +46,7 @@ sealed interface Screen {
     data object Trash : Screen
     data object Settings : Screen
     data object Storage : Screen
+    data object Vault : Screen
 }
 
 enum class Tab { FILES, GALLERY }
@@ -133,7 +136,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is Screen.Search -> runSearch(query)
-            Screen.Settings, Screen.Storage -> {}
+            Screen.Settings, Screen.Storage, Screen.Vault -> {}
         }
     }
 
@@ -306,6 +309,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "Unpacked to ${out.name}"
         }
     }
+
+    // ---- Tresor
+
+    /** Öffnet den Tresor, der dort nach dem Entsperren nachfragt. */
+    fun askVault(files: List<File>) {
+        Vault.pending = files
+        if (screen != Screen.Vault) open(Screen.Vault) else tab = Tab.FILES
+    }
+
+    fun moveToVault(files: List<File>) {
+        val app = getApplication<Application>()
+        run("Moving to vault", { FileOps.totalSize(files, it) }) { Vault.add(app, files, it) }
+    }
+
+    fun restoreFromVault(list: List<VaultEntry>) {
+        val app = getApplication<Application>()
+        run("Restoring", { list.sumOf { e -> e.size } }) { Vault.restore(app, list, it) }
+    }
+
+    fun deleteFromVault(list: List<VaultEntry>) = quick { Vault.delete(list) }
 
     // ---- Suche
 

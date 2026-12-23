@@ -26,6 +26,8 @@ import com.xaytag.app.core.kindOfMime
 import com.xaytag.app.core.listFolder
 import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.Prefs
+import com.xaytag.app.data.Vault
+import com.xaytag.app.data.VaultEntry
 import com.xaytag.app.data.displayName
 import com.xaytag.app.data.resolveUri
 import com.xaytag.app.ui.Hint
@@ -37,7 +39,7 @@ import kotlinx.coroutines.withContext
 
 /** Eine Datei auf dem Speicher oder nur eine Adresse aus einer anderen App. */
 /** [stamp] ändert sich nach dem Bearbeiten, damit das Bild neu geladen wird. */
-data class Source(val name: String, val file: File?, val uri: Uri?, val video: Boolean = false, val stamp: Long = 0)
+data class Source(val name: String, val file: File?, val uri: Uri?, val video: Boolean = false, val stamp: Long = 0, val vault: VaultEntry? = null)
 
 /** Reihenfolge aus der Galerie. Zu groß für die Übergabe zwischen zwei Bildschirmen. */
 object PagerList {
@@ -45,7 +47,7 @@ object PagerList {
 }
 
 fun Source.open(context: android.content.Context): InputStream =
-    file?.inputStream() ?: context.contentResolver.openInputStream(uri!!) ?: throw java.io.IOException("Cannot open $name")
+    vault?.let { Vault.reader(it).stream() } ?: file?.inputStream() ?: context.contentResolver.openInputStream(uri!!) ?: throw java.io.IOException("Cannot open $name")
 
 class ViewerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +72,15 @@ class ViewerActivity : ComponentActivity() {
         val external = intent.data != null
         val path = if (external) null else intent.getStringExtra(EXTRA_PATH)
         val asText = !external && intent.getBooleanExtra(EXTRA_AS_TEXT, false)
+        if (!external && intent.hasExtra(EXTRA_VAULT)) {
+            Vault.protect(this, true)
+            val list = PagerList.sources
+            val start = intent.getIntExtra(EXTRA_VAULT, 0)
+            if (!Vault.unlocked || list.getOrNull(start)?.vault == null) return finish()
+            setContent { AppTheme { Surface { VaultViewer(list, start) { finish() } } } }
+            return
+        }
+        Vault.protect(this, false)
         val gallery = !external && intent.getBooleanExtra(EXTRA_GALLERY, false)
         if (!external && intent.getBooleanExtra(EXTRA_PLAYER, false)) {
             setContent { AppTheme { Surface { AudioViewer(emptyList(), 0) { finish() } } } }
@@ -82,8 +93,26 @@ class ViewerActivity : ComponentActivity() {
         const val EXTRA_PATH = "path"
         const val EXTRA_AS_TEXT = "asText"
         const val EXTRA_GALLERY = "gallery"
+        const val EXTRA_VAULT = "vault"
         const val EXTRA_PLAYER = "player"
         const val SAMPLE = "nfd-default-check"
+    }
+}
+
+/** Schließt sich, sobald der Tresor gesperrt wird. */
+@Composable
+private fun VaultViewer(list: List<Source>, start: Int, close: () -> Unit) {
+    if (!Vault.unlocked) {
+        LaunchedEffect(Unit) { close() }
+        return
+    }
+    val source = list[start]
+    when (source.vault!!.kind) {
+        Kind.IMAGE, Kind.VIDEO -> DarkBars { ImageViewer(list, start, close) }
+        // Ohne Benachrichtigung, damit der Titel nicht auf dem Sperrbildschirm steht.
+        Kind.AUDIO -> DarkBars { ImageViewer(listOf(source.copy(video = true)), 0, close) }
+        Kind.PDF -> PdfViewer(source, close)
+        else -> TextViewer(source, source.vault.kind == Kind.MARKDOWN, close)
     }
 }
 

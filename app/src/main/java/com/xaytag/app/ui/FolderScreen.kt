@@ -296,6 +296,7 @@ private fun SelectionBar(model: MainViewModel, dir: File, files: List<File>, onA
                             )
                         })
                     }
+                    DropdownMenuItem({ Text("Move to vault") }, pick { model.askVault(files) })
                     DropdownMenuItem({ Text("Create ZIP") }, pick { onAsk(Ask.ZIP) })
                     DropdownMenuItem({ Text("Details") }, pick { onAsk(Ask.DETAILS) })
                 }
@@ -306,7 +307,7 @@ private fun SelectionBar(model: MainViewModel, dir: File, files: List<File>, onA
 
 /** Zarte Markierung, auf der die normale Schrift in jedem Farbschema lesbar bleibt. */
 @Composable
-private fun markColor() = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surface)
+fun markColor() = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surface)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

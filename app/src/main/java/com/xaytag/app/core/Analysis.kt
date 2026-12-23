@@ -5,7 +5,7 @@ import java.security.MessageDigest
 
 data class Usage(val kind: Kind, val size: Long, val count: Int)
 
-data class Analysis(val usage: List<Usage>, val largest: List<Item>, val files: List<Item>, val trash: Long) {
+data class Analysis(val usage: List<Usage>, val largest: List<Item>, val files: List<Item>, val trash: Long, val vault: Long = 0) {
     val total get() = usage.sumOf { it.size }
 }
 
@@ -13,11 +13,15 @@ data class Analysis(val usage: List<Usage>, val largest: List<Item>, val files: 
 fun analyze(root: File, progress: Progress = Progress(), top: Int = 200): Analysis {
     val files = ArrayList<Item>()
     var trash = 0L
+    var vault = 0L
     root.walkTopDown()
         .onEnter { dir ->
             progress.check()
             if (dir.name == TRASH_DIR) {
                 trash += FileOps.totalSize(listOf(dir), progress)
+                false
+            } else if (dir.name == VAULT_DIR) {
+                vault += FileOps.totalSize(listOf(dir), progress)
                 false
             } else true
         }
@@ -29,7 +33,7 @@ fun analyze(root: File, progress: Progress = Progress(), top: Int = 200): Analys
             progress.item(it.parentFile?.name.orEmpty())
         }
     val usage = files.groupBy { it.kind }.map { (kind, list) -> Usage(kind, list.sumOf { it.size }, list.size) }.sortedByDescending { it.size }
-    return Analysis(usage, files.sortedByDescending { it.size }.take(top), files, trash)
+    return Analysis(usage, files.sortedByDescending { it.size }.take(top), files, trash, vault)
 }
 
 data class DuplicateGroup(val size: Long, val files: List<Item>) {

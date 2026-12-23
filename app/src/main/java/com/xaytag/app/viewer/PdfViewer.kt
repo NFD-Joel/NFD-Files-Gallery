@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xaytag.app.data.Vault
 import com.xaytag.app.data.shareIntent
 import com.xaytag.app.ui.Hint
 import java.io.File
@@ -116,6 +117,7 @@ fun PdfViewer(source: Source, close: () -> Unit) {
     val result by produceState<Result<Pdf>?>(null, source) {
         value = withContext(Dispatchers.IO) {
             runCatching {
+                if (source.vault != null) return@runCatching Pdf(Vault.descriptor(context, source.vault), null)
                 if (source.file != null) return@runCatching Pdf(ParcelFileDescriptor.open(source.file, ParcelFileDescriptor.MODE_READ_ONLY), null)
                 // Manche Apps liefern nur einen Datenstrom, PdfRenderer braucht aber eine echte Datei.
                 val temp = File.createTempFile("view", ".pdf", context.cacheDir)

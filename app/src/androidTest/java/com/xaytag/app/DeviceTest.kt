@@ -114,7 +114,7 @@ class DeviceTest {
         throw AssertionError("'$text' nicht auswählbar")
     }
 
-    private fun see(text: String) = assertTrue("'$text' nicht sichtbar", device.wait(Until.hasObject(By.textContains(text)), 10_000))
+    private fun see(text: String, wait: Long = 10_000) = assertTrue("'$text' nicht sichtbar", device.wait(Until.hasObject(By.textContains(text)), wait))
 
     private fun openFolder(path: File) {
         context.startActivity(
@@ -559,5 +559,111 @@ class DeviceTest {
         device.findObjects(By.text("Move to trash")).minByOrNull { it.visibleBounds.top }!!.click()
         waitFor("nicht gelöscht") { a.exists() != b.exists() }
         see("No duplicates found.")
+    }
+
+    /** Füllt die Eingabefelder von oben nach unten. */
+    private fun fields(vararg texts: String) {
+        waitFor("${texts.size} Felder nicht da") { device.findObjects(By.clazz("android.widget.EditText")).size == texts.size }
+        texts.forEachIndexed { i, text ->
+            device.findObjects(By.clazz("android.widget.EditText")).sortedBy { it.visibleBounds.top }[i].text = text
+            Thread.sleep(300)
+        }
+    }
+
+    @Test fun vault() {
+        val store = File(root, ".NFDVault")
+        val began = System.nanoTime()
+        com.xaytag.app.core.VaultKey.wrap(ByteArray(32), "abc".toCharArray())
+        android.util.Log.e("NFD", "Schlüssel aus Passwort: ${(System.nanoTime() - began) / 1_000_000} ms")
+        store.deleteRecursively()
+        val picture = photo("Privat.jpg", Color.rgb(120, 40, 140))
+        val original = picture.readBytes()
+        clip("Privatfilm.mp4")
+        asset("song.mp3", "Privatlied.mp3")
+        File(dir, "Geheim.txt").writeText("streng geheim")
+        PdfDocument().apply {
+            repeat(3) { i ->
+                val page = startPage(PdfDocument.PageInfo.Builder(595, 842, i + 1).create())
+                page.canvas.drawText("Seite ${i + 1}", 80f, 120f, Paint().apply { textSize = 48f })
+                finishPage(page)
+            }
+            File(dir, "Geheim.pdf").outputStream().use { writeTo(it) }
+            close()
+        }
+        openFolder(dir)
+        hold("Privat.jpg")
+        tap("All")
+        see("5 selected")
+        tap("More")
+        tap("Move to vault")
+        see("Set up vault")
+        fields("richtig langes wort", "richtig langes wort")
+        shot("50-setup")
+        tap("Create vault")
+        see("5 files", 60_000)
+        shot("51-confirm")
+        device.findObjects(By.text("Move to vault")).last().click()
+        waitFor("nicht verschoben") { dir.listFiles()!!.isEmpty() }
+        see("Privat.jpg")
+        shot("52-vault")
+        // Auf dem Speicher steht nichts Lesbares
+        val raw = store.walk().filter { it.isFile }.toList()
+        assertEquals(5, raw.count { it.name.endsWith(".nfdv") })
+        raw.forEach { f ->
+            val text = String(f.readBytes(), Charsets.ISO_8859_1)
+            assertFalse(text.contains("geheim", true) || text.contains("Privat") || text.contains("JFIF"))
+        }
+
+        tap("Privat.jpg")
+        desc("Rotate")
+        shot("53-picture")
+        device.pressBack()
+        tap("Privatfilm.mp4")
+        see("0:02")
+        shot("54-video")
+        device.pressBack()
+        tap("Privatlied.mp3")
+        see("0:02")
+        device.pressBack()
+        tap("Geheim.pdf")
+        see("1 / 3")
+        shot("55-pdf")
+        device.pressBack()
+        tap("Geheim.txt")
+        see("streng geheim")
+        assertTrue(context.cacheDir.walk().none { it.isFile && it.name.endsWith(".pdf") })
+
+        // App verlassen sperrt, auch den Viewer
+        device.pressHome()
+        Thread.sleep(1500)
+        assertFalse(com.xaytag.app.data.Vault.unlocked)
+        launchIcon("com.xaytag.app.MainActivity")
+        see("Forgot password?")
+        shot("56-locked")
+        fields("falsches wort")
+        tap("Unlock")
+        see("Wrong password", 60_000)
+        fields("richtig langes wort")
+        tap("Unlock")
+        see("Privat.jpg", 60_000)
+
+        tap("More")
+        tap("Change password")
+        fields("richtig langes wort", "ganz anderes wort", "ganz anderes wort")
+        tap("Change")
+        see("Password changed", 90_000)
+        desc("Lock vault").click()
+        see("This folder is empty.")
+        tap("Home")
+        tap("Vault")
+        fields("ganz anderes wort")
+        tap("Unlock")
+        device.wait(Until.findObject(By.text("Privat.jpg")), 60_000).longClick()
+        see("1 selected")
+        tap("Restore")
+        waitFor("nicht zurück") { picture.exists() }
+        assertTrue(original.contentEquals(picture.readBytes()))
+        see("Restored 1 file")
+        store.deleteRecursively()
     }
 }

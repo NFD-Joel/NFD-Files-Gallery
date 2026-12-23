@@ -55,12 +55,16 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.xaytag.app.R
 import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.toItem
 import com.xaytag.app.data.Thumbs
+import com.xaytag.app.data.Vault
+import com.xaytag.app.data.VaultDataSource
 import com.xaytag.app.ui.openElsewhere
 import kotlinx.coroutines.delay
 
@@ -79,11 +83,15 @@ fun VideoPage(source: Source, active: Boolean, autoplay: Boolean, bars: Boolean,
     var length by remember { mutableLongStateOf(0L) }
     var position by remember { mutableLongStateOf(0L) }
     var seeking by remember { mutableStateOf<Float?>(null) }
-    val thumb by produceState<ImageBitmap?>(null, source) { value = source.file?.let { Thumbs.load(it.toItem())?.asImageBitmap() } }
+    val thumb by produceState<ImageBitmap?>(null, source) {
+        value = (source.vault?.let { Vault.thumb(it) } ?: source.file?.let { Thumbs.load(it.toItem()) })?.asImageBitmap()
+    }
 
     DisposableEffect(active, source) {
         if (!active) return@DisposableEffect onDispose {}
-        val p = ExoPlayer.Builder(context).setSeekParameters(SeekParameters.CLOSEST_SYNC).build()
+        val builder = ExoPlayer.Builder(context).setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        source.vault?.let { entry -> builder.setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory { VaultDataSource(entry) })) }
+        val p = builder.build()
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         p.setHandleAudioBecomingNoisy(true)
         p.addListener(object : Player.Listener {
@@ -105,7 +113,7 @@ fun VideoPage(source: Source, active: Boolean, autoplay: Boolean, bars: Boolean,
                 failed = true
             }
         })
-        p.setMediaItem(MediaItem.fromUri(source.file?.let(Uri::fromFile) ?: source.uri!!))
+        p.setMediaItem(MediaItem.fromUri(source.vault?.let { Uri.fromParts("vault", it.name, null) } ?: source.file?.let(Uri::fromFile) ?: source.uri!!))
         p.playWhenReady = autoplay
         p.prepare()
         player = p

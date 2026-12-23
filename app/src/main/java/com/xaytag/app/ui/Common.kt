@@ -82,24 +82,26 @@ fun openElsewhere(context: Context, file: File, forceText: Boolean = false) {
 @Composable
 fun FileIcon(item: Item, modifier: Modifier = Modifier, large: Boolean = false) {
     val thumb by thumbnail(item)
-    Box(modifier.clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-        val image = thumb
-        if (image != null) {
-            Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            val colors = MaterialTheme.colorScheme
-            Icon(
-                painterResource(if (item.isFolder) R.drawable.folder else R.drawable.file), null,
-                Modifier.fillMaxSize().padding(if (large) 16.dp else 2.dp),
-                tint = if (item.isFolder) colors.primary else colors.secondary,
+    val image = thumb
+    if (image != null) Image(image, null, modifier.clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+    else TypeIcon(item, modifier, large)
+}
+
+@Composable
+fun TypeIcon(item: Item, modifier: Modifier = Modifier, large: Boolean = false) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val colors = MaterialTheme.colorScheme
+        Icon(
+            painterResource(if (item.isFolder) R.drawable.folder else R.drawable.file), null,
+            Modifier.fillMaxSize().padding(if (large) 16.dp else 2.dp),
+            tint = if (item.isFolder) colors.primary else colors.secondary,
+        )
+        val ext = extension(item.name).take(4).uppercase()
+        if (!item.isFolder && ext.isNotEmpty()) {
+            Text(
+                ext, Modifier.offset(y = if (large) 10.dp else 5.dp), color = colors.onSecondary,
+                fontSize = if (large) 15.sp else 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             )
-            val ext = extension(item.name).take(4).uppercase()
-            if (!item.isFolder && ext.isNotEmpty()) {
-                Text(
-                    ext, Modifier.offset(y = if (large) 10.dp else 5.dp), color = colors.onSecondary,
-                    fontSize = if (large) 15.sp else 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                )
-            }
         }
     }
 }

@@ -13,7 +13,7 @@ fun File.toItem(): Item = isDirectory.let { Item(this, it, if (it) 0 else length
 
 /** null: Android lässt den Ordner nicht lesen. */
 fun listFolder(dir: File, showHidden: Boolean, sortBy: SortBy, descending: Boolean): List<Item>? =
-    dir.listFiles()?.filter { it.name != TRASH_DIR && (showHidden || !it.name.startsWith(".")) }
+    dir.listFiles()?.filter { it.name !in OWN_DIRS && (showHidden || !it.name.startsWith(".")) }
         ?.map { it.toItem() }?.let { sorted(it, sortBy, descending) }
 
 /** Ordner stehen immer oben. */
@@ -34,7 +34,7 @@ fun search(dir: File, query: String, showHidden: Boolean, found: (Item) -> Boole
     val needle = query.trim()
     if (needle.isEmpty()) return
     dir.walkTopDown()
-        .onEnter { it == dir || (it.name != TRASH_DIR && (showHidden || !it.name.startsWith("."))) }
+        .onEnter { it == dir || (it.name !in OWN_DIRS && (showHidden || !it.name.startsWith("."))) }
         .forEach {
             if (it == dir || (!showHidden && it.name.startsWith("."))) return@forEach
             if (!found(if (it.name.contains(needle, ignoreCase = true)) it.toItem() else return@forEach)) return

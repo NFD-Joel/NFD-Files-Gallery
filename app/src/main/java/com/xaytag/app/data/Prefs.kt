@@ -29,6 +29,8 @@ class Prefs(context: Context) {
     val recents: List<File> get() = files("recents").filter { it.isFile }
 
     fun addRecent(file: File) = store("recents", (listOf(file) + files("recents")).distinct().take(20))
+    /** Nach dem Verschieben in den Tresor soll auch der Name nicht mehr auftauchen. */
+    fun forget(gone: List<File>) = store("recents", files("recents") - gone.toSet())
     fun clearRecents() = store("recents", emptyList())
 
     private fun files(key: String) = p.getString(key, "").orEmpty().split('\n').filter { it.isNotEmpty() }.map(::File)
