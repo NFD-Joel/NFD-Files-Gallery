@@ -24,7 +24,8 @@ import com.xaytag.app.data.Operations
 import com.xaytag.app.data.Prefs
 import com.xaytag.app.data.SystemTrashItem
 import com.xaytag.app.data.TrashBin
-import com.xaytag.app.data.Vault
+import com.xaytag.app.data.Hidden
+import com.xaytag.app.data.SecretStore
 import com.xaytag.app.data.VaultEntry
 import com.xaytag.app.data.Volume
 import com.xaytag.app.data.hasAllFiles
@@ -47,6 +48,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object Storage : Screen
     data object Vault : Screen
+    data object Hidden : Screen
 }
 
 enum class Tab { FILES, GALLERY }
@@ -136,7 +138,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is Screen.Search -> runSearch(query)
-            Screen.Settings, Screen.Storage, Screen.Vault -> {}
+            Screen.Settings, Screen.Storage, Screen.Vault, Screen.Hidden -> {}
         }
     }
 
@@ -310,25 +312,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- Tresor
+    // ---- Tresor und versteckter Ordner
 
-    /** Öffnet den Tresor, der dort nach dem Entsperren nachfragt. */
-    fun askVault(files: List<File>) {
-        Vault.pending = files
-        if (screen != Screen.Vault) open(Screen.Vault) else tab = Tab.FILES
+    /** Öffnet den Ablageort, der dort nach dem Entsperren nachfragt. */
+    fun askStore(store: SecretStore, files: List<File>) {
+        store.pending = files
+        val next = if (store == Hidden) Screen.Hidden else Screen.Vault
+        if (screen != next) open(next) else tab = Tab.FILES
     }
 
-    fun moveToVault(files: List<File>) {
+    fun moveToStore(store: SecretStore, files: List<File>) {
         val app = getApplication<Application>()
-        run("Moving to vault", { FileOps.totalSize(files, it) }) { Vault.add(app, files, it) }
+        run("Moving to ${store.label}", { FileOps.totalSize(files, it) }) { store.add(app, files, it) }
     }
 
-    fun restoreFromVault(list: List<VaultEntry>) {
+    fun restoreFrom(store: SecretStore, list: List<VaultEntry>) {
         val app = getApplication<Application>()
-        run("Restoring", { list.sumOf { e -> e.size } }) { Vault.restore(app, list, it) }
+        run("Restoring", { list.sumOf { e -> e.size } }) { store.restore(app, list, it) }
     }
 
-    fun deleteFromVault(list: List<VaultEntry>) = quick { Vault.delete(list) }
+    fun deleteFrom(store: SecretStore, list: List<VaultEntry>) = quick { store.delete(list) }
 
     // ---- Suche
 

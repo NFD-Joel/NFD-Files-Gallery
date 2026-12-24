@@ -666,4 +666,127 @@ class DeviceTest {
         see("Restored 1 file")
         store.deleteRecursively()
     }
+
+    /** Alle vier Lagen, in denen eine Handykamera ein Foto ablegt. */
+    @Test fun cameraOrientations() {
+        // Oben links muss immer Rot sein, wenn die Pixel passend zur Angabe gedreht abgelegt sind.
+        for ((orientation, turn) in listOf(1 to 0f, 3 to 180f, 6 to 270f, 8 to 90f)) {
+            val upright = decoded(corners("quelle.jpg", Bitmap.CompressFormat.JPEG))
+            val stored = Bitmap.createBitmap(upright, 0, 0, 800, 400, android.graphics.Matrix().apply { postRotate(turn) }, false)
+            val file = File(dir, "Lage$orientation.jpg").apply { outputStream().use { stored.compress(Bitmap.CompressFormat.JPEG, 95, it) } }
+            android.media.ExifInterface(file).apply { setAttribute("Orientation", "$orientation"); saveAttributes() }
+            com.xaytag.app.data.rescan(context, listOf(file))
+            val b = decoded(file)
+            assertEquals("Lage $orientation", 800 to 400, b.width to b.height)
+            assertTrue("Lage $orientation", near(b.getPixel(100, 100), Color.RED) && near(b.getPixel(700, 300), Color.YELLOW))
+            val id = mediaUri(file)!!
+            Thread.sleep(700)
+            val t = context.contentResolver.loadThumbnail(id, android.util.Size(384, 384), null).copy(Bitmap.Config.ARGB_8888, false)
+            assertTrue("Vorschau $orientation: ${t.width}x${t.height}", t.width > t.height && near(t.getPixel(t.width / 8, t.height / 4), Color.RED))
+            view(id, "image/jpeg")
+            see("Lage$orientation.jpg")
+            Thread.sleep(1200)
+            val shot = inst.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+            // Bildschirm hochkant, Bild quer: Breite ganz gefüllt, Mitte der Höhe
+            val w = shot.width
+            val m = shot.height / 2
+            assertTrue("Anzeige $orientation", near(shot.getPixel(w / 5, m - w / 8), Color.RED) && near(shot.getPixel(w * 4 / 5, m + w / 8), Color.YELLOW))
+            device.pressBack()
+        }
+    }
+
+    /** Aus der Kamera folgt das Bild dem Handy, und die endgültige Fassung ersetzt die vorläufige. */
+    @Test fun cameraFinishesLater() {
+        val file = photo("PXL_1.jpg", Color.rgb(200, 30, 30))
+        val uri = mediaUri(file)!!
+        view(uri, "image/jpeg")
+        see("PXL_1.jpg")
+        Thread.sleep(1500)
+        fun middle() = inst.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false).let { it.getPixel(it.width / 2, it.height / 2) }
+        assertTrue(near(middle(), Color.rgb(200, 30, 30)))
+        photo("PXL_1.jpg", Color.rgb(30, 160, 60))
+        waitFor("nicht neu geladen") { near(middle(), Color.rgb(30, 160, 60)) }
+        assertTrue(device.executeShellCommand("dumpsys activity activities").contains("fullSensor", true) ||
+            device.executeShellCommand("dumpsys window displays").contains("FULL_SENSOR", true))
+    }
+
+    @Test fun dragToSelect() {
+        repeat(12) { photo("D${10 + it}.jpg", Color.HSVToColor(floatArrayOf(it * 30f, 0.6f, 0.7f)), 400, 300) }
+        com.xaytag.app.data.rescan(context, listOf(dir))
+        Thread.sleep(2500)
+        openFolder(dir)
+        see("D10.jpg")
+        fun center(name: String) = device.wait(Until.findObject(By.text(name)), 5000).visibleCenter
+        var a = center("D10.jpg")
+        var b = center("D14.jpg")
+        device.drag(a.x, a.y, b.x, b.y, 40)
+        see("5 selected")
+        shot("60-drag-list")
+        // Auf einem gewählten Eintrag beginnen nimmt weg
+        a = center("D13.jpg")
+        b = center("D14.jpg")
+        device.drag(a.x, a.y, b.x, b.y, 40)
+        see("3 selected")
+        desc("Clear selection").click()
+
+        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        fun tile(name: String) = desc(name).visibleCenter
+        desc("D10.jpg")
+        val names = (0 until 12).map { "D${10 + it}.jpg" }.sortedWith(compareBy({ tile(it).y }, { tile(it).x }))
+        a = tile(names[1])
+        b = tile(names[6])
+        device.drag(a.x, a.y, b.x, b.y, 40)
+        see("6 selected")
+        shot("61-drag-gallery")
+        desc(names[0]).click()
+        see("7 selected")
+        desc("Clear selection").click()
+        // Kurzes Wischen scrollt weiter und wählt nichts aus
+        device.swipe(a.x, a.y + 400, a.x, a.y, 10)
+        assertFalse(device.hasObject(By.textContains("selected")))
+    }
+
+    @Test fun hiddenFolder() {
+        File(context.filesDir, "hidden").deleteRecursively()
+        photo("Versteckt.jpg", Color.rgb(30, 90, 140))
+        openFolder(dir)
+        hold("Versteckt.jpg")
+        tap("More")
+        tap("Move to hidden folder")
+        see("Set up a PIN")
+        device.executeShellCommand("locksettings set-pin 4711")
+        try {
+            openFolder(dir)
+            hold("Versteckt.jpg")
+            tap("More")
+            tap("Move to hidden folder")
+            fun pin() {
+                waitFor("keine PIN-Abfrage") { device.hasObject(By.clazz("android.widget.EditText").pkg("com.android.systemui")) || device.hasObject(By.text("Use PIN")) }
+                device.findObject(By.text("Use PIN"))?.click()
+                Thread.sleep(1000)
+                shot("62-pin")
+                device.executeShellCommand("input text 4711")
+                device.pressEnter()
+            }
+            pin()
+            see("1 file")
+            shot("63-hidden-confirm")
+            device.findObjects(By.text("Move to hidden folder")).last().click()
+            waitFor("nicht verschoben") { !File(dir, "Versteckt.jpg").exists() }
+            see("Versteckt.jpg")
+            shot("64-hidden")
+            tap("Versteckt.jpg")
+            desc("Rotate")
+            device.pressHome()
+            Thread.sleep(1500)
+            assertFalse(com.xaytag.app.data.Hidden.unlocked)
+            launchIcon("com.xaytag.app.MainActivity")
+            pin()
+            hold("Versteckt.jpg")
+            tap("Restore")
+            waitFor("nicht zurück") { File(dir, "Versteckt.jpg").exists() }
+        } finally {
+            device.executeShellCommand("locksettings clear --old 4711")
+        }
+    }
 }

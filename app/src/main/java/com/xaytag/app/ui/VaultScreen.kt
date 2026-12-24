@@ -2,10 +2,8 @@ package com.xaytag.app.ui
 
 import android.app.Activity
 import android.content.Intent
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -69,9 +68,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.withResumed
 import com.xaytag.app.core.FileOps
 import com.xaytag.app.core.Item
 import com.xaytag.app.core.Kind
+import com.xaytag.app.data.Hidden
+import com.xaytag.app.data.SecretStore
 import com.xaytag.app.data.Vault
 import com.xaytag.app.data.VaultEntry
 import com.xaytag.app.data.plural
@@ -79,21 +81,65 @@ import com.xaytag.app.viewer.PagerList
 import com.xaytag.app.viewer.Source
 import com.xaytag.app.viewer.ViewerActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MIN_LENGTH = 8
 
+/** Android bricht die Abfrage sofort ab, solange die App nach dem Zurückkehren noch nicht ganz vorne ist. */
+@Composable
+private fun WhenInFront(on: Boolean, action: () -> Unit) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        owner.lifecycle.withResumed {}
+        delay(300)
+        owner.lifecycle.withResumed(action)
+    }
+}
+
+@Composable
+fun HiddenScreen(model: MainViewModel) {
+    val activity = LocalContext.current as Activity
+    DisposableEffect(Unit) {
+        SecretStore.protect(activity, true)
+        onDispose { SecretStore.protect(activity, false) }
+    }
+    if (Hidden.unlocked) return OpenStore(model, Hidden)
+    var note by remember { mutableStateOf<String?>(null) }
+    var secure by remember { mutableStateOf(Hidden.phoneIsSecure(activity)) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { secure = Hidden.phoneIsSecure(activity) }
+    fun ask() {
+        note = null
+        Hidden.unlock(activity) { note = it }
+    }
+    WhenInFront(secure) { ask() }
+    Page(model, "Hidden folder") {
+        Icon(Icons.Default.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+        if (secure) {
+            Text("Open it with your fingerprint. If that doesn't work, use your phone's PIN, pattern or password.")
+            note?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(::ask, Modifier.fillMaxWidth()) { Text("Open hidden folder") }
+        } else {
+            Text("Set up a PIN, pattern or password for your phone first. The hidden folder uses the same lock.")
+            Button(
+                { activity.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) }, Modifier.fillMaxWidth(),
+            ) { Text("Open security settings") }
+        }
+    }
+}
+
 @Composable
 fun VaultScreen(model: MainViewModel) {
     val activity = LocalContext.current as Activity
     DisposableEffect(Unit) {
-        Vault.protect(activity, true)
-        onDispose { Vault.protect(activity, false) }
+        SecretStore.protect(activity, true)
+        onDispose { SecretStore.protect(activity, false) }
     }
     val exists = remember(Vault.unlocked) { Vault.exists() }
     when {
-        Vault.unlocked -> OpenVault(model)
+        Vault.unlocked -> OpenStore(model, Vault)
         exists -> LockedVault(model)
         else -> NewVault(model)
     }
@@ -105,7 +151,7 @@ private fun Page(model: MainViewModel, title: String, content: @Composable () ->
     TopAppBar(
         title = { Text(title) },
         navigationIcon = {
-            IconButton({ Vault.pending = emptyList(); model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton({ Vault.pending = emptyList(); Hidden.pending = emptyList(); model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         },
     )
 }) { insets ->
@@ -167,7 +213,7 @@ private fun LockedVault(model: MainViewModel) = Page(model, "Vault") {
     var forgot by remember { mutableStateOf(false) }
     val finger = remember { Vault.hasFingerprint(activity) }
     fun ask() = Vault.unlockWithFingerprint(activity) { note = it }
-    LaunchedEffect(Unit) { if (finger) ask() }
+    WhenInFront(finger) { ask() }
     fun unlock() {
         if (busy || password.isEmpty()) return
         busy = true
@@ -214,15 +260,16 @@ private fun LockedVault(model: MainViewModel) = Page(model, "Vault") {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OpenVault(model: MainViewModel) {
+private fun OpenStore(model: MainViewModel, store: SecretStore) {
     val activity = LocalContext.current as Activity
-    val entries = Vault.entries
+    val entries = store.entries
+    val grid = rememberLazyGridState()
     var selected by remember { mutableStateOf<Set<VaultEntry>>(emptySet()) }
     var menu by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
     var change by remember { mutableStateOf(false) }
     var finger by remember { mutableStateOf(Vault.hasFingerprint(activity)) }
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Vault.refresh() } }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { store.refresh() } }
     LaunchedEffect(entries) { selected = selected.filterTo(LinkedHashSet()) { it in entries.orEmpty() } }
     androidx.activity.compose.BackHandler(selected.isNotEmpty()) { selected = emptySet() }
 
@@ -245,11 +292,11 @@ private fun OpenVault(model: MainViewModel) {
                 navigationIcon = { IconButton({ selected = emptySet() }) { Icon(Icons.Default.Close, "Clear selection") } },
                 actions = { TextButton({ selected = entries.orEmpty().toSet() }) { Text("All") } },
             ) else TopAppBar(
-                title = { Text("Vault") },
+                title = { Text(store.label.replaceFirstChar { it.uppercase() }) },
                 navigationIcon = { IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
-                    IconButton({ Vault.lock(); model.back() }) { Icon(Icons.Default.Lock, "Lock vault") }
-                    Box {
+                    IconButton({ store.lock(); model.back() }) { Icon(Icons.Default.Lock, "Lock ${store.label}") }
+                    if (store == Vault) Box {
                         IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
                             if (finger) DropdownMenuItem({ Text("Turn off fingerprint") }, { menu = false; Vault.forgetFingerprint(activity); finger = false })
@@ -267,7 +314,7 @@ private fun OpenVault(model: MainViewModel) {
         bottomBar = {
             if (selected.isNotEmpty()) BottomAppBar {
                 Button({
-                    model.restoreFromVault(selected.toList())
+                    model.restoreFrom(store, selected.toList())
                     selected = emptySet()
                 }, Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Restore") }
                 OutlinedButton({ delete = true }, Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Delete forever") }
@@ -275,14 +322,16 @@ private fun OpenVault(model: MainViewModel) {
         },
     ) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
-            if (Vault.damaged > 0) Text(
-                "${plural(Vault.damaged, "file")} in the vault can't be read. They are kept, not deleted.", Modifier.padding(16.dp),
+            if (store.damaged > 0) Text(
+                "${plural(store.damaged, "file")} in the ${store.label} can't be read. They are kept, not deleted.", Modifier.padding(16.dp),
                 color = MaterialTheme.colorScheme.error,
             )
             when {
                 entries == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                entries.isEmpty() -> Hint("The vault is empty. Select files in Files or Gallery, then tap More and \"Move to vault\".")
-                else -> LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
+                entries.isEmpty() -> Hint("Nothing here yet. Select files in Files or Gallery, then tap More and \"Move to ${store.label}\".")
+                else -> LazyVerticalGrid(
+                    GridCells.Adaptive(108.dp),
+                    Modifier.fillMaxSize().dragSelect(grid, entries, selected, { at -> grid.indexAt(at)?.let(entries::getOrNull) }) { selected = it }, grid, contentPadding = PaddingValues(8.dp)) {
                     items(entries, key = { it.file.name }) { e ->
                         VaultTile(e, e in selected, { if (selected.isEmpty()) open(e) else selected = if (e in selected) selected - e else selected + e }) {
                             selected = if (e in selected) selected - e else selected + e
@@ -293,20 +342,21 @@ private fun OpenVault(model: MainViewModel) {
         }
     }
 
-    val waiting = Vault.pending
+    val waiting = store.pending
     if (waiting.isNotEmpty()) {
-        val count by produceState<Int?>(null, waiting) { value = withContext(Dispatchers.IO) { Vault.filesIn(waiting).size } }
+        val count by produceState<Int?>(null, waiting) { value = withContext(Dispatchers.IO) { store.filesIn(waiting).size } }
         ConfirmDialog(
-            "Move to vault?",
+            "Move to ${store.label}?",
             "${count?.let { plural(it, "file") } ?: "Counting…"}. Each original is deleted right after its encrypted copy has been checked.\n\n" +
+                (if (store == Hidden) "Uninstalling NFD Files, clearing its data or resetting the phone deletes the hidden folder. It isn't part of phone backups. " else "") +
                 "Copies elsewhere stay readable, for example on your Immich server or in another trash.",
-            "Move to vault", onDismiss = { Vault.pending = emptyList() },
-        ) { model.moveToVault(waiting) }
+            "Move to ${store.label}", onDismiss = { store.pending = emptyList() },
+        ) { model.moveToStore(store, waiting) }
     }
     if (delete) ConfirmDialog(
-        "Delete forever?", "${plural(selected.size, "file")}. The vault has no trash, this can't be undone.", "Delete", true, { delete = false },
+        "Delete forever?", "${plural(selected.size, "file")}. There is no trash here, this can't be undone.", "Delete", true, { delete = false },
     ) {
-        model.deleteFromVault(selected.toList())
+        model.deleteFrom(store, selected.toList())
         selected = emptySet()
     }
     if (change) ChangePassword(model) { change = false }
@@ -348,13 +398,12 @@ private fun ChangePassword(model: MainViewModel, close: () -> Unit) {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VaultTile(entry: VaultEntry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val thumb by produceState<ImageBitmap?>(null, entry) { value = Vault.thumb(entry)?.asImageBitmap() }
+    val thumb by produceState<ImageBitmap?>(null, entry) { value = entry.store.thumb(entry)?.asImageBitmap() }
     Column(
         Modifier.padding(3.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) markColor() else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(4.dp),
+            .selectable(onClick, onLongClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)), Alignment.Center) {

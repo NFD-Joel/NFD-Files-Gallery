@@ -77,6 +77,8 @@ import com.xaytag.app.core.Kind
 import com.xaytag.app.core.SortBy
 import com.xaytag.app.core.formatSize
 import com.xaytag.app.core.toItem
+import com.xaytag.app.data.Hidden
+import com.xaytag.app.data.Vault
 import com.xaytag.app.data.canAskNotifications
 import com.xaytag.app.data.plural
 import com.xaytag.app.data.shareIntent
@@ -140,6 +142,7 @@ fun FolderScreen(model: MainViewModel, dir: File) {
                 model.blocked -> Hint("Android doesn't let other apps read this folder.")
                 items.isEmpty() -> Hint("This folder is empty.")
                 else -> {
+                    val files = remember(items) { items.map { it.file } }
                     val click: (Item) -> Unit = {
                         when {
                             selected.isNotEmpty() -> model.toggle(it.file)
@@ -151,10 +154,18 @@ fun FolderScreen(model: MainViewModel, dir: File) {
                         }
                     }
                     if (grid) LazyVerticalGrid(
-                        GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), model.gridState(dir), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 8.dp + miniPlayerSpace),
+                        GridCells.Adaptive(104.dp),
+                        Modifier.fillMaxSize().dragSelect(
+                            model.gridState(dir), files, selected, { at -> model.gridState(dir).indexAt(at)?.let(files::getOrNull) },
+                        ) { model.selection = it },
+                        model.gridState(dir), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 8.dp + miniPlayerSpace),
                     ) { items(items, key = { it.name }) { Tile(it, it.file in selected, { click(it) }, { model.toggle(it.file) }) } }
-                    else LazyColumn(Modifier.fillMaxSize(), model.listState(dir), contentPadding = PaddingValues(bottom = miniPlayerSpace)) {
-                        items(items, key = { it.name }) { RowItem(it, it.file in selected, null, { click(it) }, { model.toggle(it.file) }) }
+                    else LazyColumn(
+                        Modifier.fillMaxSize().dragSelect(
+                            model.listState(dir), files, selected, { at -> model.listState(dir).indexAt(at)?.let(files::getOrNull) },
+                        ) { model.selection = it },
+                        model.listState(dir), contentPadding = PaddingValues(bottom = miniPlayerSpace)) {
+                        items(items, key = { it.name }) { RowItem(it, it.file in selected, null, { click(it) }, { model.toggle(it.file) }, true) }
                     }
                 }
             }
@@ -296,7 +307,7 @@ private fun SelectionBar(model: MainViewModel, dir: File, files: List<File>, onA
                             )
                         })
                     }
-                    DropdownMenuItem({ Text("Move to vault") }, pick { model.askVault(files) })
+                    for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, pick { model.askStore(store, files) })
                     DropdownMenuItem({ Text("Create ZIP") }, pick { onAsk(Ask.ZIP) })
                     DropdownMenuItem({ Text("Details") }, pick { onAsk(Ask.DETAILS) })
                 }
@@ -311,7 +322,7 @@ fun markColor() = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).composit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun RowItem(item: Item, selected: Boolean, place: String?, onClick: () -> Unit, onLongClick: () -> Unit) {
+fun RowItem(item: Item, selected: Boolean, place: String?, onClick: () -> Unit, onLongClick: () -> Unit, dragged: Boolean = false) {
     ListItem(
         headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
@@ -325,7 +336,7 @@ fun RowItem(item: Item, selected: Boolean, place: String?, onClick: () -> Unit, 
         colors = ListItemDefaults.colors(
             containerColor = if (selected) markColor() else MaterialTheme.colorScheme.surface,
         ),
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = if (dragged) Modifier.selectable(onClick, onLongClick) else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
     )
 }
 
@@ -335,7 +346,7 @@ private fun Tile(item: Item, selected: Boolean, onClick: () -> Unit, onLongClick
     Column(
         Modifier.padding(3.dp)
             .background(if (selected) markColor() else Color.Transparent, RoundedCornerShape(10.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(4.dp),
+            .selectable(onClick, onLongClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {

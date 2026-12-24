@@ -81,6 +81,7 @@ fun RootScreen(model: MainViewModel, gallery: GalleryModel) {
             Screen.Settings -> SettingsScreen(model)
             Screen.Storage -> StorageScreen(model)
             Screen.Vault -> VaultScreen(model)
+            Screen.Hidden -> HiddenScreen(model)
         }
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp)) {
             SnackbarHost(snackbar)
@@ -179,6 +180,7 @@ private fun HomeScreen(model: MainViewModel) {
                     modifier = Modifier.clickable { model.open(Screen.Storage) },
                 )
             }
+            item { Place("Hidden folder", Icons.Default.Lock) { model.open(Screen.Hidden) } }
             item { Place("Vault", Icons.Default.Lock) { model.open(Screen.Vault) } }
             item { Place("Trash", Icons.Default.Delete) { model.open(Screen.Trash) } }
             if (model.favorites.isNotEmpty()) {

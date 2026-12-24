@@ -73,6 +73,7 @@ import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.formatSize
 import com.xaytag.app.data.Edited
 import com.xaytag.app.data.ImageEditor
+import com.xaytag.app.data.Hidden
 import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.TrashBin
 import com.xaytag.app.data.Vault
@@ -194,11 +195,11 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
                                 )
                                 close()
                             })
-                            DropdownMenuItem({ Text("Move to vault") }, {
+                            for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, {
                                 menu = false
-                                Vault.pending = listOf(file)
+                                store.pending = listOf(file)
                                 context.startActivity(
-                                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_VAULT, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_STORE, store.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                                 close()
                             })
@@ -234,7 +235,7 @@ private sealed interface Picture {
 }
 
 private fun decode(context: Context, source: Source): Drawable {
-    val from = source.vault?.let { ImageDecoder.createSource(java.nio.ByteBuffer.wrap(Vault.bytes(it))) }
+    val from = source.vault?.let { ImageDecoder.createSource(java.nio.ByteBuffer.wrap(it.store.bytes(it))) }
         ?: source.file?.let { ImageDecoder.createSource(it) } ?: ImageDecoder.createSource(context.contentResolver, source.uri!!)
     return ImageDecoder.decodeDrawable(from) { decoder, header, _ ->
         val longest = max(header.size.width, header.size.height)
@@ -248,17 +249,36 @@ private fun decode(context: Context, source: Source): Drawable {
 @Composable
 private fun ZoomImage(source: Source, turns: Int, onTap: () -> Unit) {
     val context = LocalContext.current
-    val picture by produceState<Picture?>(null, source) {
-        value = null
-        value = withContext(Dispatchers.IO) {
+    // Die Kamera schreibt ein Foto oft erst vorläufig und Sekunden später endgültig. Dann neu laden.
+    var version by remember(source) { mutableIntStateOf(0) }
+    LaunchedEffect(source) {
+        val file = source.file ?: return@LaunchedEffect
+        fun state() = file.lastModified() to file.length()
+        var seen = state()
+        if (System.currentTimeMillis() - seen.first > 60_000) return@LaunchedEffect
+        repeat(60) {
+            delay(500)
+            val now = state()
+            if (now != seen && now.second > 0) {
+                seen = now
+                version++
+            }
+        }
+    }
+    val picture by produceState<Picture?>(null, source, version) {
+        if (version == 0) value = null
+        val old = value
+        val new = withContext(Dispatchers.IO) {
             var last: Throwable? = null
             // Nur eine Adresse ohne Datei kann noch im Entstehen sein, etwa direkt aus der Kamera.
             repeat(if (source.uri != null) 12 else 1) {
-                runCatching { decode(context, source) }.onSuccess { return@withContext Picture.Ready(it) }.onFailure { last = it }
+                runCatching { decode(context, source) }.onSuccess { return@withContext Picture.Ready(it) as Picture }.onFailure { last = it }
                 if (source.uri != null) delay(400)
             }
             Picture.Failed(if (last is SecurityException) "No permission to open this picture." else "This picture can't be shown.")
         }
+        // Gerade beim Überschreiben erwischt: das alte Bild stehen lassen.
+        value = if (new is Picture.Failed && old is Picture.Ready && version > 0) old else new
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }

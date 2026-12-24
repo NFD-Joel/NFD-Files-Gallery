@@ -2,7 +2,7 @@
 
 Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-**Stand:** 0.5, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
+**Stand:** 0.6, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
@@ -11,7 +11,9 @@ Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Int
 - Videoplayer
 - Bilder drehen und zuschneiden
 - Speicheranalyse und Suche nach doppelten Dateien (Vergleich des ganzen Inhalts)
-- Tresor mit Passwort und Fingerabdruck
+- Mehrere Dateien auswählen: halten und ziehen
+- Versteckter Ordner mit Fingerabdruck oder PIN des Handys
+- Tresor mit eigenem Passwort und Fingerabdruck
 - Audioplayer, läuft im Hintergrund weiter
 - APK-Infos mit Berechtigungen und Signaturvergleich, Installation über Android
 - Auswählbar als Standard-App unter Settings > Set as default
@@ -46,6 +48,17 @@ NFD Gallery als Standard für JPEG-Fotos wählen. Google Photos darf nicht insta
 ## Datum in der Galerie
 
 Reihenfolge: Aufnahmedatum von Android, dann Datum im Dateinamen, dann Aufnahmedatum in der Datei, zuletzt das Änderungsdatum.
+
+## Versteckter Ordner oder Tresor?
+
+| | Versteckter Ordner | Tresor |
+|---|---|---|
+| Öffnen | Fingerabdruck oder PIN des Handys | eigenes Passwort, wahlweise Fingerabdruck |
+| Schutz, wenn jemand die PIN kennt | nein | ja |
+| App deinstalliert oder Handy zurückgesetzt | Dateien weg | bleibt bei Deinstallation, sicherbar per USB |
+| Passwort vergessen | kann nicht passieren | Dateien weg |
+
+Der versteckte Ordner liegt im privaten Speicher der App. Andere Apps und ein Computer per USB sehen ihn nicht.
 
 ## Tresor
 

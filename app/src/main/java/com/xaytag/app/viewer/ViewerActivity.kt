@@ -26,7 +26,7 @@ import com.xaytag.app.core.kindOfMime
 import com.xaytag.app.core.listFolder
 import com.xaytag.app.data.MediaLibrary
 import com.xaytag.app.data.Prefs
-import com.xaytag.app.data.Vault
+import com.xaytag.app.data.SecretStore
 import com.xaytag.app.data.VaultEntry
 import com.xaytag.app.data.displayName
 import com.xaytag.app.data.resolveUri
@@ -47,7 +47,7 @@ object PagerList {
 }
 
 fun Source.open(context: android.content.Context): InputStream =
-    vault?.let { Vault.reader(it).stream() } ?: file?.inputStream() ?: context.contentResolver.openInputStream(uri!!) ?: throw java.io.IOException("Cannot open $name")
+    vault?.let { it.store.reader(it).stream() } ?: file?.inputStream() ?: context.contentResolver.openInputStream(uri!!) ?: throw java.io.IOException("Cannot open $name")
 
 class ViewerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,14 +73,14 @@ class ViewerActivity : ComponentActivity() {
         val path = if (external) null else intent.getStringExtra(EXTRA_PATH)
         val asText = !external && intent.getBooleanExtra(EXTRA_AS_TEXT, false)
         if (!external && intent.hasExtra(EXTRA_VAULT)) {
-            Vault.protect(this, true)
+            SecretStore.protect(this, true)
             val list = PagerList.sources
             val start = intent.getIntExtra(EXTRA_VAULT, 0)
-            if (!Vault.unlocked || list.getOrNull(start)?.vault == null) return finish()
+            if (list.getOrNull(start)?.vault?.store?.unlocked != true) return finish()
             setContent { AppTheme { Surface { VaultViewer(list, start) { finish() } } } }
             return
         }
-        Vault.protect(this, false)
+        SecretStore.protect(this, false)
         val gallery = !external && intent.getBooleanExtra(EXTRA_GALLERY, false)
         if (!external && intent.getBooleanExtra(EXTRA_PLAYER, false)) {
             setContent { AppTheme { Surface { AudioViewer(emptyList(), 0) { finish() } } } }
@@ -102,7 +102,7 @@ class ViewerActivity : ComponentActivity() {
 /** Schließt sich, sobald der Tresor gesperrt wird. */
 @Composable
 private fun VaultViewer(list: List<Source>, start: Int, close: () -> Unit) {
-    if (!Vault.unlocked) {
+    if (list[start].vault?.store?.unlocked != true) {
         LaunchedEffect(Unit) { close() }
         return
     }
@@ -158,12 +158,12 @@ private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gal
     }
     when (val l = loaded) {
         null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-        is Loaded.Images -> DarkBars { ImageViewer(l.list, l.start, close) }
+        is Loaded.Images -> DarkBars(uri != null) { ImageViewer(l.list, l.start, close) }
         is Loaded.Sounds -> AudioViewer(l.list, l.start, close)
         is Loaded.One -> when (l.kind) {
             Kind.AUDIO -> AudioViewer(listOf(l.source), 0, close)
             Kind.APK -> ApkViewer(l.source, close)
-            Kind.IMAGE, Kind.VIDEO -> DarkBars { ImageViewer(listOf(l.source.copy(video = l.kind == Kind.VIDEO)), 0, close) }
+            Kind.IMAGE, Kind.VIDEO -> DarkBars(uri != null) { ImageViewer(listOf(l.source.copy(video = l.kind == Kind.VIDEO)), 0, close) }
             Kind.PDF -> PdfViewer(l.source, close)
             Kind.MARKDOWN -> TextViewer(l.source, true, close)
             else -> TextViewer(l.source, false, close)
@@ -172,14 +172,19 @@ private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gal
     }
 }
 
-/** Weiße Symbole in Status- und Navigationsleiste, weil Bilder auf Schwarz stehen. */
+/**
+ * Weiße Symbole in Status- und Navigationsleiste, weil Bilder auf Schwarz stehen.
+ * [follow]: direkt aus der Kamera geöffnet. Wer quer fotografiert, hält das Handy noch quer. Das Bild richtet sich dann
+ * danach, auch wenn die automatische Drehung aus ist, so wie es die Kamera selbst macht.
+ */
 @Composable
-private fun DarkBars(content: @Composable () -> Unit) {
+private fun DarkBars(follow: Boolean = false, content: @Composable () -> Unit) {
     val activity = LocalContext.current as ComponentActivity
     LaunchedEffect(Unit) {
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         activity.enableEdgeToEdge(dark, dark)
         activity.window.isNavigationBarContrastEnforced = false
+        if (follow) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
     }
     content()
 }

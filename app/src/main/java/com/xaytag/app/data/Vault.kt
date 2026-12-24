@@ -58,19 +58,14 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-data class VaultEntry(val file: File, val name: String, val path: String, val modified: Long, val added: Long, val size: Long) {
+data class VaultEntry(val store: SecretStore, val file: File, val name: String, val path: String, val modified: Long, val added: Long, val size: Long) {
     val kind: Kind get() = kindOf(name)
 }
 
-/**
- * Der Tresor liegt im gemeinsamen Speicher, damit er eine Neuinstallation der App übersteht.
- * Der Hauptschlüssel ist nur im Arbeitsspeicher, solange der Tresor offen ist.
- */
-object Vault {
-    private val dir get() = File(Environment.getExternalStorageDirectory(), VAULT_DIR)
-    private val data get() = File(dir, "data")
-    private val keyFile get() = File(dir, "vault.key")
-    private val keyCopy get() = File(dir, "vault.key.bak")
+/** Verschlüsselter Ablageort. Der Hauptschlüssel ist nur im Arbeitsspeicher, solange er offen ist. */
+abstract class SecretStore(val id: String, val label: String) {
+    protected abstract val dir: File
+    protected val data get() = File(dir, "data")
 
     private var master: ByteArray? = null
     var unlocked by mutableStateOf(false)
@@ -80,50 +75,12 @@ object Vault {
     var damaged by mutableStateOf(0)
         private set
 
-    /** Wartet darauf, dass der Tresor offen ist. */
+    /** Wartet darauf, dass der Ordner offen ist. */
     var pending by mutableStateOf<List<File>>(emptyList())
 
-    fun exists(): Boolean = keyFile.exists() || keyCopy.exists()
+    protected fun key(): ByteArray = master?.copyOf() ?: throw IOException("This folder is locked")
 
-    private fun key(): ByteArray = master?.copyOf() ?: throw IOException("The vault is locked")
-
-    // ---- Einrichten und Öffnen
-
-    fun create(password: CharArray) {
-        if (exists()) throw IOException("There is already a vault")
-        if (!data.isDirectory && !data.mkdirs()) throw IOException("Could not create the vault")
-        File(dir, ".nomedia").createNewFile()
-        val new = randomBytes(32)
-        saveKey(VaultKey.wrap(new, password), password)
-        open(new)
-    }
-
-    /** Schreibt den Schlüssel doppelt und prüft ihn, bevor etwas davon abhängt. */
-    private fun saveKey(wrapped: ByteArray, password: CharArray) {
-        val check = VaultKey.unwrap(wrapped, password) ?: throw IOException("Could not check the new password")
-        check.fill(0)
-        FileOps.writeSafely(keyFile, wrapped)
-        FileOps.writeSafely(keyCopy, wrapped)
-        if (!keyFile.readBytes().contentEquals(wrapped)) throw IOException("Could not save the vault key")
-    }
-
-    /** false: falsches Passwort. */
-    fun unlock(password: CharArray): Boolean {
-        val stored = listOf(keyFile, keyCopy).mapNotNull { f -> runCatching { f.readBytes() }.getOrNull()?.takeIf(VaultKey::looksValid) }
-        if (stored.isEmpty()) throw IOException("The vault key file is damaged or missing")
-        val key = stored.distinctBy { it.toList() }.firstNotNullOfOrNull { VaultKey.unwrap(it, password) } ?: return false
-        open(key)
-        return true
-    }
-
-    fun changePassword(old: CharArray, new: CharArray): Boolean {
-        val key = VaultKey.unwrap(keyFile.readBytes(), old) ?: return false
-        saveKey(VaultKey.wrap(key, new), new)
-        key.fill(0)
-        return true
-    }
-
-    private fun open(key: ByteArray) {
+    protected fun open(key: ByteArray) {
         master = key
         unlocked = true
     }
@@ -136,13 +93,6 @@ object Vault {
         thumbs.evictAll()
     }
 
-    /** Ohne Passwort lässt sich nichts mehr öffnen. Löscht deshalb alles. */
-    fun destroy(context: Context) {
-        lock()
-        forgetFingerprint(context)
-        FileOps.deleteForever(dir)
-    }
-
     // ---- Inhalt
 
     fun refresh() {
@@ -151,7 +101,7 @@ object Vault {
         var bad = 0
         val list = data.listFiles().orEmpty().filter { it.name.endsWith(".nfdv") }.mapNotNull { f ->
             runCatching {
-                VaultReader(key, f).use { VaultEntry(f, it.meta.name, it.meta.path, it.meta.modified, it.meta.added, it.size) }
+                VaultReader(key, f).use { VaultEntry(this, f, it.meta.name, it.meta.path, it.meta.modified, it.meta.added, it.size) }
             }.onFailure { bad++ }.getOrNull()
         }.sortedWith(compareByDescending<VaultEntry> { it.modified }.thenBy { it.name })
         key.fill(0)
@@ -184,7 +134,7 @@ object Vault {
             android.media.MediaScannerConnection.scanFile(context, files.map { it.path }.toTypedArray(), null, null)
             refresh()
         }
-        return if (error == null) "Moved ${plural(done, "file")} to the vault" else "$done of ${files.size} moved. $error"
+        return if (error == null) "Moved ${plural(done, "file")} to the $label" else "$done of ${files.size} moved. $error"
     }
 
     fun restore(context: Context, list: List<VaultEntry>, progress: Progress): String {
@@ -272,6 +222,70 @@ object Vault {
         }
     }
 
+
+    companion object {
+        /** Keine Bildschirmfotos und kein Vorschaubild in der App-Übersicht. In Testversionen aus, für die Prüfbilder. */
+        fun protect(activity: Activity, on: Boolean) {
+            if (BuildConfig.DEBUG) return
+            if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
+        fun byId(id: String?): SecretStore? = listOf(Vault, Hidden).firstOrNull { it.id == id }
+    }
+}
+
+/** Der Tresor liegt im gemeinsamen Speicher, damit er eine Neuinstallation der App übersteht. */
+object Vault : SecretStore("vault", "vault") {
+    override val dir get() = File(Environment.getExternalStorageDirectory(), VAULT_DIR)
+    private val keyFile get() = File(dir, "vault.key")
+    private val keyCopy get() = File(dir, "vault.key.bak")
+
+    fun exists(): Boolean = keyFile.exists() || keyCopy.exists()
+
+    // ---- Einrichten und Öffnen
+
+    fun create(password: CharArray) {
+        if (exists()) throw IOException("There is already a vault")
+        if (!data.isDirectory && !data.mkdirs()) throw IOException("Could not create the vault")
+        File(dir, ".nomedia").createNewFile()
+        val new = randomBytes(32)
+        saveKey(VaultKey.wrap(new, password), password)
+        open(new)
+    }
+
+    /** Schreibt den Schlüssel doppelt und prüft ihn, bevor etwas davon abhängt. */
+    private fun saveKey(wrapped: ByteArray, password: CharArray) {
+        val check = VaultKey.unwrap(wrapped, password) ?: throw IOException("Could not check the new password")
+        check.fill(0)
+        FileOps.writeSafely(keyFile, wrapped)
+        FileOps.writeSafely(keyCopy, wrapped)
+        if (!keyFile.readBytes().contentEquals(wrapped)) throw IOException("Could not save the vault key")
+    }
+
+    /** false: falsches Passwort. */
+    fun unlock(password: CharArray): Boolean {
+        val stored = listOf(keyFile, keyCopy).mapNotNull { f -> runCatching { f.readBytes() }.getOrNull()?.takeIf(VaultKey::looksValid) }
+        if (stored.isEmpty()) throw IOException("The vault key file is damaged or missing")
+        val key = stored.distinctBy { it.toList() }.firstNotNullOfOrNull { VaultKey.unwrap(it, password) } ?: return false
+        open(key)
+        return true
+    }
+
+    fun changePassword(old: CharArray, new: CharArray): Boolean {
+        val key = VaultKey.unwrap(keyFile.readBytes(), old) ?: return false
+        saveKey(VaultKey.wrap(key, new), new)
+        key.fill(0)
+        return true
+    }
+
+    /** Ohne Passwort lässt sich nichts mehr öffnen. Löscht deshalb alles. */
+    fun destroy(context: Context) {
+        lock()
+        forgetFingerprint(context)
+        FileOps.deleteForever(dir)
+    }
+
     // ---- Fingerabdruck: ein zweiter Umschlag um denselben Schlüssel, den nur der Sicherheitschip öffnet
 
     private const val ALIAS = "vault"
@@ -351,13 +365,6 @@ object Vault {
                 },
             )
     }
-
-    /** Keine Bildschirmfotos und kein Vorschaubild in der App-Übersicht. In Testversionen aus, für die Prüfbilder. */
-    fun protect(activity: Activity, on: Boolean) {
-        if (BuildConfig.DEBUG) return
-        if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    }
 }
 
 private class VaultMedia(private val reader: VaultReader) : MediaDataSource() {
@@ -376,7 +383,7 @@ class VaultDataSource(private val entry: VaultEntry) : BaseDataSource(false) {
 
     override fun open(spec: DataSpec): Long {
         transferInitializing(spec)
-        val r = Vault.reader(entry)
+        val r = entry.store.reader(entry)
         reader = r
         uri = spec.uri
         at = spec.position

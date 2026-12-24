@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.xaytag.app.data.Vault
+import com.xaytag.app.data.SecretStore
 import com.xaytag.app.ui.GalleryModel
 import com.xaytag.app.ui.MainViewModel
 import com.xaytag.app.ui.RootScreen
@@ -41,9 +41,9 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_MAIN) {
             model.tab = if (intent.component?.className == GALLERY_LAUNCHER) Tab.GALLERY else Tab.FILES
         }
-        if (intent.getBooleanExtra(EXTRA_VAULT, false)) {
-            intent.removeExtra(EXTRA_VAULT)
-            model.askVault(Vault.pending)
+        SecretStore.byId(intent.getStringExtra(EXTRA_STORE))?.let {
+            intent.removeExtra(EXTRA_STORE)
+            model.askStore(it, it.pending)
             return
         }
         val dir = intent.getStringExtra(EXTRA_FOLDER)?.let(::File)?.takeIf { it.isDirectory } ?: return
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val GALLERY_LAUNCHER = "com.xaytag.app.GalleryLauncher"
-        const val EXTRA_VAULT = "com.xaytag.app.VAULT"
+        const val EXTRA_STORE = "com.xaytag.app.STORE"
         const val EXTRA_FOLDER = "com.xaytag.app.FOLDER"
     }
 }

@@ -63,7 +63,6 @@ import com.xaytag.app.R
 import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.toItem
 import com.xaytag.app.data.Thumbs
-import com.xaytag.app.data.Vault
 import com.xaytag.app.data.VaultDataSource
 import com.xaytag.app.ui.openElsewhere
 import kotlinx.coroutines.delay
@@ -84,7 +83,7 @@ fun VideoPage(source: Source, active: Boolean, autoplay: Boolean, bars: Boolean,
     var position by remember { mutableLongStateOf(0L) }
     var seeking by remember { mutableStateOf<Float?>(null) }
     val thumb by produceState<ImageBitmap?>(null, source) {
-        value = (source.vault?.let { Vault.thumb(it) } ?: source.file?.let { Thumbs.load(it.toItem()) })?.asImageBitmap()
+        value = (source.vault?.let { it.store.thumb(it) } ?: source.file?.let { Thumbs.load(it.toItem()) })?.asImageBitmap()
     }
 
     DisposableEffect(active, source) {

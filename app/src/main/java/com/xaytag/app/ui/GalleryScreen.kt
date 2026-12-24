@@ -2,11 +2,9 @@ package com.xaytag.app.ui
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -87,6 +85,7 @@ import com.xaytag.app.core.Cell
 import com.xaytag.app.core.Media
 import com.xaytag.app.core.MediaFilter
 import com.xaytag.app.core.formatDuration
+import com.xaytag.app.data.Hidden
 import com.xaytag.app.data.Vault
 import com.xaytag.app.data.mediaThumbnail
 import com.xaytag.app.data.plural
@@ -168,7 +167,8 @@ fun GalleryScreen(model: MainViewModel, gallery: GalleryModel) {
                         },
                     )
                 }
-                if (album == null && !gallery.showAlbums && selected.isEmpty()) Row(
+                // Bleibt auch beim Auswählen stehen, sonst springen die Bilder unter dem Finger weg.
+                if (album == null && !gallery.showAlbums) Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -231,11 +231,11 @@ private fun GalleryActions(model: MainViewModel, gallery: GalleryModel, files: L
                 TextButton({ more = true }) { Text("More") }
                 DropdownMenu(more, { more = false }) {
                     DropdownMenuItem({ Text("Remove from favorites") }, { more = false; gallery.favorite(files, false) })
-                    DropdownMenuItem({ Text("Move to vault") }, {
+                    for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, {
                         more = false
                         gallery.selection = emptySet()
-                        Vault.pending = files
-                        model.openFromGallery(Screen.Vault)
+                        store.pending = files
+                        model.openFromGallery(if (store == Hidden) Screen.Hidden else Screen.Vault)
                     })
                     DropdownMenuItem({ Text("Copy to…") }, { take(false) })
                     DropdownMenuItem({ Text("Move to…") }, { take(true) })
@@ -249,10 +249,13 @@ private fun GalleryActions(model: MainViewModel, gallery: GalleryModel, files: L
 private fun Photos(gallery: GalleryModel, cells: List<Cell>, state: LazyGridState, onOpen: (Media) -> Unit) {
     var pinch by remember { mutableFloatStateOf(1f) }
     val selected = gallery.selection
+    val files = remember(cells) { cells.mapNotNull { (it as? Cell.Photo)?.media?.file } }
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             GridCells.Fixed(gallery.columns),
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.fillMaxSize().dragSelect(
+                state, files, selected, { at -> state.indexAt(at)?.let { (cells.getOrNull(it) as? Cell.Photo)?.media?.file } },
+            ) { gallery.selection = it }.pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     pinch = 1f
@@ -294,14 +297,13 @@ private fun Photos(gallery: GalleryModel, cells: List<Cell>, state: LazyGridStat
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Photo(media: Media, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val thumb by mediaThumbnail(media)
     Box(
         Modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant)
             .semantics { contentDescription = media.file.name }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .selectable(onClick, onLongClick),
     ) {
         thumb?.let { Image(it, null, Modifier.fillMaxSize().padding(if (selected) 10.dp else 0.dp), contentScale = ContentScale.Crop) }
         if (media.isVideo) Row(
