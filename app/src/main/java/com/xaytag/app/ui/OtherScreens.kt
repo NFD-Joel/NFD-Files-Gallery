@@ -121,6 +121,21 @@ fun SettingsScreen(model: MainViewModel) {
     var daysMenu by remember { mutableStateOf(false) }
     Scaffold(topBar = { SimpleBar("Settings", model) }) { insets ->
         LazyColumn(Modifier.padding(insets).fillMaxSize()) {
+            item { Header("App icons", Modifier.padding(start = 12.dp)) }
+            item {
+                val icon = rememberAppIcon("com.xaytag.app.MainActivity", "com.xaytag.app.Icon")
+                var now by remember { mutableStateOf(icon.current) }
+                IconPicker("Icon of NFD Files", R.drawable.ic_fg, icon, now) { now = it }
+            }
+            item {
+                val icon = rememberAppIcon("com.xaytag.app.GalleryLauncher", "com.xaytag.app.Gallery")
+                var now by remember { mutableStateOf(icon.current) }
+                SwitchRow("Own icon for NFD Gallery", "The gallery stays available inside NFD Files.", now != null) {
+                    if (it) icon.show() else icon.choose(null)
+                    now = icon.current
+                }
+                if (now != null) IconPicker("Icon of NFD Gallery", R.drawable.ic_gallery_fg, icon, now) { now = it }
+            }
             item { Header("Set as default", Modifier.padding(start = 12.dp)) }
             item {
                 Text(
@@ -158,21 +173,7 @@ fun SettingsScreen(model: MainViewModel) {
                     "Show WhatsApp media", "Photos, videos and documents from WhatsApp. When off, they stay on your phone and in Files.", whatsApp,
                 ) { model.prefs.showWhatsApp = it; model.changed() }
             }
-            item {
-                val icon = rememberAppIcon("com.xaytag.app.GalleryLauncher", "com.xaytag.app.Gallery")
-                var now by remember { mutableStateOf(icon.current) }
-                SwitchRow("Own icon for NFD Gallery", "The gallery stays available inside NFD Files.", now != null) {
-                    if (it) icon.show() else icon.choose(null)
-                    now = icon.current
-                }
-                if (now != null) IconPicker("Icon of NFD Gallery", R.drawable.ic_gallery_fg, icon, now) { now = it }
-            }
             item { Header("Files", Modifier.padding(start = 12.dp)) }
-            item {
-                val icon = rememberAppIcon("com.xaytag.app.MainActivity", "com.xaytag.app.Icon")
-                var now by remember { mutableStateOf(icon.current) }
-                IconPicker("Icon of NFD Files", R.drawable.ic_fg, icon, now) { now = it }
-            }
             item {
                 SwitchRow("Show hidden files", null, hidden) { model.prefs.showHidden = it; model.changed() }
             }
