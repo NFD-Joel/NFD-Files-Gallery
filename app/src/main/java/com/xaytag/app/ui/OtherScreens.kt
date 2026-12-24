@@ -46,7 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.xaytag.app.R
 import com.xaytag.app.BuildConfig
-import com.xaytag.app.MainActivity
+import com.xaytag.app.AppActivity
 import com.xaytag.app.data.plural
 import com.xaytag.app.data.shareUri
 import com.xaytag.app.viewer.ViewerActivity
@@ -159,19 +159,20 @@ fun SettingsScreen(model: MainViewModel) {
                 ) { model.prefs.showWhatsApp = it; model.changed() }
             }
             item {
-                val pm = context.packageManager
-                val icon = remember { ComponentName(context, MainActivity.GALLERY_LAUNCHER) }
-                var shown by remember { mutableStateOf(pm.getComponentEnabledSetting(icon) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
-                SwitchRow("Own icon for NFD Gallery", "The gallery stays available inside NFD Files.", shown) {
-                    shown = it
-                    pm.setComponentEnabledSetting(
-                        icon,
-                        if (it) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                        PackageManager.DONT_KILL_APP,
-                    )
+                val icon = rememberAppIcon("com.xaytag.app.GalleryLauncher", "com.xaytag.app.Gallery")
+                var now by remember { mutableStateOf(icon.current) }
+                SwitchRow("Own icon for NFD Gallery", "The gallery stays available inside NFD Files.", now != null) {
+                    if (it) icon.show() else icon.choose(null)
+                    now = icon.current
                 }
+                if (now != null) IconPicker("Icon of NFD Gallery", R.drawable.ic_gallery_fg, icon, now) { now = it }
             }
             item { Header("Files", Modifier.padding(start = 12.dp)) }
+            item {
+                val icon = rememberAppIcon("com.xaytag.app.MainActivity", "com.xaytag.app.Icon")
+                var now by remember { mutableStateOf(icon.current) }
+                IconPicker("Icon of NFD Files", R.drawable.ic_fg, icon, now) { now = it }
+            }
             item {
                 SwitchRow("Show hidden files", null, hidden) { model.prefs.showHidden = it; model.changed() }
             }

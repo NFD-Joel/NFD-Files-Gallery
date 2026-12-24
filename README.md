@@ -4,6 +4,7 @@ Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Int
 
 **Stand:** 0.7, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
+- App-Icon in 16 Farben, wählbar in den Einstellungen
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
 - Viewer für Bilder, PDF, Text (mit Bearbeiten) und Markdown
