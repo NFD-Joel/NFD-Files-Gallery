@@ -118,7 +118,7 @@ class DeviceTest {
 
     private fun openFolder(path: File) {
         context.startActivity(
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_FOLDER, path.path)
+            Intent(context, AppActivity::class.java).putExtra(AppActivity.EXTRA_FOLDER, path.path)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
     }
@@ -304,7 +304,7 @@ class DeviceTest {
         clip("Film.mp4")
         com.xaytag.app.data.rescan(context, listOf(dir))
         Thread.sleep(3000)
-        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        launchIcon(AppActivity.GALLERY_LAUNCHER)
         see("Gallery")
         desc("G3.jpg")
         shot("20-gallery")
@@ -339,7 +339,7 @@ class DeviceTest {
         assertTrue(device.wait(Until.gone(By.desc("G5.jpg")), 8000))
         launchIcon("com.xaytag.app.MainActivity")
         see("Internal storage")
-        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        launchIcon(AppActivity.GALLERY_LAUNCHER)
         see("NFDTest")
     }
 
@@ -379,7 +379,7 @@ class DeviceTest {
         photo("x.jpg", Color.rgb(20, 140, 60)).renameTo(File(chat, "IMG-20221224-WA0003.jpg"))
         com.xaytag.app.data.rescan(context, listOf(dir))
         Thread.sleep(3000)
-        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        launchIcon(AppActivity.GALLERY_LAUNCHER)
         desc("Neu.jpg")
         see("Dec 20, 2023")
         see("Dec 24, 2022")
@@ -625,7 +625,7 @@ class DeviceTest {
         mediaUri(File(dir, "U3.jpg")); Thread.sleep(1500)
         com.xaytag.app.data.MediaLibrary.setFavorite(context, File(dir, "U0.jpg"), true)
         try {
-            launchIcon(MainActivity.GALLERY_LAUNCHER)
+            launchIcon(AppActivity.GALLERY_LAUNCHER)
             tap("All")
             desc("U0.jpg").longClick()
             see("1 selected")
@@ -691,7 +691,7 @@ class DeviceTest {
             for (mode in listOf("yes", "no")) {
                 device.executeShellCommand("cmd uimode night $mode")
                 Thread.sleep(1200)
-                launchIcon(MainActivity.GALLERY_LAUNCHER)
+                launchIcon(AppActivity.GALLERY_LAUNCHER)
                 tap("All")
                 shot("90-gallery-$mode")
                 openFolder(dir)
@@ -906,7 +906,7 @@ class DeviceTest {
         see("3 selected")
         desc("Clear selection").click()
 
-        launchIcon(MainActivity.GALLERY_LAUNCHER)
+        launchIcon(AppActivity.GALLERY_LAUNCHER)
         fun tile(name: String) = desc(name).visibleCenter
         desc("D10.jpg")
         val names = (0 until 12).map { "D${10 + it}.jpg" }.sortedWith(compareBy({ tile(it).y }, { tile(it).x }))
@@ -964,6 +964,50 @@ class DeviceTest {
             waitFor("nicht zurück") { File(dir, "Versteckt.jpg").exists() }
         } finally {
             device.executeShellCommand("locksettings clear --old 4711")
+        }
+    }
+
+    private fun launchers() = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0).map { it.activityInfo.name.substringAfterLast('.') }
+
+    private fun scrollTo(text: String) {
+        androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(androidx.test.uiautomator.UiSelector().text(text))
+    }
+
+    @Test fun iconColors() {
+        val files = com.xaytag.app.ui.AppIcon(context, "com.xaytag.app.MainActivity", "com.xaytag.app.Icon")
+        val gallery = com.xaytag.app.ui.AppIcon(context, "com.xaytag.app.GalleryLauncher", "com.xaytag.app.Gallery")
+        fun list() = launchers().toSet()
+        assertEquals(setOf("MainActivity", "GalleryLauncher"), list())
+        try {
+            openFolder(dir)
+            see("This folder is empty.")
+            device.pressBack()
+            tap("Settings")
+            shot("94-settings")
+            scrollTo("Icon of NFD Gallery")
+            tap("Icon of NFD Gallery")
+            tap("Soft orange")
+            waitFor("${list()}") { list() == setOf("MainActivity", "GallerySoftOrange") }
+            shot("95-gallery-icon")
+            device.pressBack()
+            // Das umgefärbte Icon öffnet weiter die Galerie, das andere die Dateien
+            launchIcon("com.xaytag.app.GallerySoftOrange")
+            see("Favorites")
+            launchIcon("com.xaytag.app.MainActivity")
+            see("Set as default")
+            // Ausblenden und in derselben Farbe zurück
+            gallery.choose(null)
+            assertEquals(setOf("MainActivity"), list())
+            gallery.show()
+            assertEquals(setOf("MainActivity", "GallerySoftOrange"), list())
+            files.choose(com.xaytag.app.ui.ICON_COLORS[1])
+            assertEquals(setOf("IconTeal", "GallerySoftOrange"), list())
+            launchIcon("com.xaytag.app.IconTeal")
+            openFolder(dir)
+            see("This folder is empty.")
+        } finally {
+            files.choose(com.xaytag.app.ui.ICON_COLORS[0])
+            gallery.choose(com.xaytag.app.ui.ICON_COLORS[0])
         }
     }
 }

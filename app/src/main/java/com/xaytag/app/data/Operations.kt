@@ -9,7 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import com.xaytag.app.MainActivity
+import com.xaytag.app.AppActivity
 import com.xaytag.app.R
 import com.xaytag.app.core.CancelledException
 import com.xaytag.app.core.Progress
@@ -122,7 +122,7 @@ class OperationService : Service() {
     private fun notification(state: Running?): Notification {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("work", "File operations", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(this, "work")
             .setSmallIcon(R.drawable.folder)
             .setContentTitle(state?.title ?: "Working")

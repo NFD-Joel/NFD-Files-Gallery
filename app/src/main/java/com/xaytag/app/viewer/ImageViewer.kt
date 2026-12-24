@@ -59,7 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.xaytag.app.MainActivity
+import com.xaytag.app.AppActivity
 import com.xaytag.app.R
 import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.formatSize
@@ -161,7 +161,7 @@ fun ImageViewer(initial: List<Source>, start: Int, edit: Boolean = false, close:
                                 DropdownMenuItem({ Text("Show in folder") }, {
                                     menu = false
                                     context.startActivity(
-                                        Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_FOLDER, file.parent)
+                                        Intent(context, AppActivity::class.java).putExtra(AppActivity.EXTRA_FOLDER, file.parent)
                                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                     )
                                     close()
@@ -170,7 +170,7 @@ fun ImageViewer(initial: List<Source>, start: Int, edit: Boolean = false, close:
                                     menu = false
                                     store.pending = listOf(file)
                                     context.startActivity(
-                                        Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_STORE, store.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        Intent(context, AppActivity::class.java).putExtra(AppActivity.EXTRA_STORE, store.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                     )
                                     close()
                                 })

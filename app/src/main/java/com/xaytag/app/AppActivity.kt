@@ -14,7 +14,7 @@ import com.xaytag.app.ui.Screen
 import com.xaytag.app.ui.Tab
 import java.io.File
 
-class MainActivity : ComponentActivity() {
+class AppActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
     private val gallery: GalleryModel by viewModels()
 
@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
     /** Welches der beiden Icons, oder "Show in folder" aus dem Betrachter. */
     private fun handle(intent: Intent) {
         if (intent.action == Intent.ACTION_MAIN) {
-            model.tab = if (intent.component?.className == GALLERY_LAUNCHER) Tab.GALLERY else Tab.FILES
+            model.tab = if (intent.component?.className?.startsWith("com.xaytag.app.Gallery") == true) Tab.GALLERY else Tab.FILES
         }
         SecretStore.byId(intent.getStringExtra(EXTRA_STORE))?.let {
             intent.removeExtra(EXTRA_STORE)
