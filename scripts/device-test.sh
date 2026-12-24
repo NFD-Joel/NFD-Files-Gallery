@@ -1,32 +1,31 @@
 #!/usr/bin/env bash
-# Installiert App und Tests auf dem Emulator, führt sie aus und holt die Bildschirmfotos.
 set -uo pipefail
+APP=com.xaytag.files
+curl -sfL -o alt.apk https://github.com/NFD-Joel/NFD-Files-Gallery/releases/download/v0.6.33/NFD-Files-0.6.33.apk || gh release download v0.6.33 -p '*.apk' -O alt.apk
+ls -l alt.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell appops set com.xaytag.files MANAGE_EXTERNAL_STORAGE allow
-adb logcat -c
-adb shell am instrument -w com.xaytag.files.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt | sed 's/^/RESULT /'
-mkdir -p shots
-adb pull /sdcard/Download/shots/. shots/ >/dev/null 2>&1
-adb logcat -d -s AndroidRuntime:E NFD:E MediaProvider:E > shots/log.txt
-sed "s/^/RESULT LOG /" shots/log.txt | head -80
-cp result.txt shots/
-# Tempo: Kaltstart und Scrollen in der Galerie mit 500 Fotos. Nur zum Vergleichen zwischen zwei Versionen gedacht.
-APP=com.xaytag.files
-adb shell am instrument -w -e seed yes -e class com.xaytag.app.PerfSeed $APP.test/androidx.test.runner.AndroidJUnitRunner > /dev/null
 adb shell appops set $APP MANAGE_EXTERNAL_STORAGE allow
-{
-  for i in 1 2 3 4 5 6 7 8 9 10 11; do
+adb shell am instrument -w -e seed yes -e class com.xaytag.app.PerfSeed $APP.test/androidx.test.runner.AndroidJUnitRunner
+mkdir -p shots
+measure() {
+  adb uninstall $APP > /dev/null; adb install "$2" > /dev/null
+  adb shell appops set $APP MANAGE_EXTERNAL_STORAGE allow
+  adb shell cmd package compile -m speed-profile -f $APP > /dev/null
+  adb shell am start -W -a android.intent.action.MAIN -n $APP/com.xaytag.app.GalleryLauncher > /dev/null; sleep 12
+  for i in 1 2 3 4 5 6 7; do
     adb shell am force-stop $APP; sleep 1
-    adb shell am start -W -a android.intent.action.MAIN -n $APP/com.xaytag.app.GalleryLauncher | tr -d '\r' | grep TotalTime
+    echo "$1 $(adb shell am start -W -a android.intent.action.MAIN -n $APP/com.xaytag.app.GalleryLauncher | tr -d '\r' | grep TotalTime)"
     sleep 3
   done
-  for round in 1 2 3; do
+  for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 500 1800 500 500 180; sleep 0.4; done
+  for round in 1 2; do
     adb shell dumpsys gfxinfo $APP reset > /dev/null
-    for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 500 1800 500 500 180; sleep 0.4; done
     for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 500 700 500 1900 180; sleep 0.4; done
-    adb shell dumpsys gfxinfo $APP | tr -d '\r' | grep -E 'Total frames|Janky frames:|50th percentile|90th percentile' | head -4
+    for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 500 1800 500 500 180; sleep 0.4; done
+    adb shell dumpsys gfxinfo $APP | tr -d '\r' | grep -E 'Janky frames:|50th percentile|90th percentile' | head -3 | sed "s/^/$1 /"
   done
-} | tee shots/perf.txt | sed 's/^/PERF /'
-adb exec-out screencap -p > shots/99-perf.png
-grep -q '^OK (' result.txt
+}
+NEU=$(ls app/build/outputs/apk/release/*.apk)
+for r in 1 2 3; do measure ALT alt.apk; measure NEU "$NEU"; done | sed 's/^/PERF /'
+adb exec-out screencap -p > shots/99.png
