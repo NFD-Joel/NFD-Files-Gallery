@@ -96,10 +96,12 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
         val list = (all ?: return).let { a -> if (whatsApp) a else withContext(Dispatchers.Default) { a.filterNot { it.isWhatsApp() } } }
         val dir = album
         val kind = filter
+        val target = adding
         val (groups, shown) = withContext(Dispatchers.Default) {
-            albums(list) to timeline(if (dir != null) list.filter { it.file.parentFile == dir } else list.filtered(kind))
+            // Beim Dazuholen fehlt, was schon im Album ist.
+            albums(list) to timeline(if (dir != null) list.filter { it.file.parentFile == dir } else list.filtered(kind).filter { it.file.parentFile != target })
         }
-        if (dir != album || kind != filter) return
+        if (dir != album || kind != filter || target != adding) return
         albumList = groups.let { withOwn(it, prefs) }
         cells = shown
         if (selection.isNotEmpty()) {
@@ -158,6 +160,7 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
     fun stopAdding() {
         val dir = adding
         adding = null
+        showAlbums = true
         openAlbum(dir)
     }
 

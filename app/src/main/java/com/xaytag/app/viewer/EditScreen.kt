@@ -55,7 +55,6 @@ import com.xaytag.app.core.Mark
 import com.xaytag.app.core.PhotoEdit
 import com.xaytag.app.core.Shape
 import com.xaytag.app.core.Steps
-import com.xaytag.app.core.Tone
 import com.xaytag.app.core.isHit
 import com.xaytag.app.data.Blocks
 import com.xaytag.app.data.Edited
@@ -174,7 +173,8 @@ fun EditScreen(file: File, turns: Int, onClose: () -> Unit, onSaved: (Edited) ->
             }
         }
         if (image != null) Column(Modifier.background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            // Immer gleich hoch, damit das Foto beim Wechseln nicht springt.
+            Column(Modifier.fillMaxWidth().height(172.dp).padding(top = 8.dp), Arrangement.Center) {
                 when (tool) {
                     Tool.CROP -> Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         IconButton({ aspect = null; set(edit.copy(turns = (edit.turns + 1) % 4)) }) { Icon(painterResource(R.drawable.rotate), "Rotate") }
@@ -221,7 +221,6 @@ fun EditScreen(file: File, turns: Int, onClose: () -> Unit, onSaved: (Edited) ->
                         Setting("Contrast", t.contrast, -1f..1f) { set(edit.copy(tone = t.copy(contrast = it)), "contrast") }
                         Setting("Color", t.color, -1f..1f) { set(edit.copy(tone = t.copy(color = it)), "color") }
                         Setting("Warmth", t.warmth, -1f..1f) { set(edit.copy(tone = t.copy(warmth = it)), "warmth") }
-                        if (!t.isPlain) TextButton({ set(edit.copy(tone = Tone())) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Reset") }
                     }
                 }
             }

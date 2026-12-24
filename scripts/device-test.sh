@@ -18,7 +18,7 @@ adb shell appops set $APP MANAGE_EXTERNAL_STORAGE allow
 {
   for i in 1 2 3 4 5 6 7 8 9 10 11; do
     adb shell am force-stop $APP; sleep 1
-    adb shell am start -W -n $APP/com.xaytag.app.GalleryLauncher | tr -d '\r' | grep TotalTime
+    adb shell am start -W -a android.intent.action.MAIN -n $APP/com.xaytag.app.GalleryLauncher | tr -d '\r' | grep TotalTime
     sleep 3
   done
   for round in 1 2 3; do

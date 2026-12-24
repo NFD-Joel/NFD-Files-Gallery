@@ -317,8 +317,8 @@ class DeviceTest {
         tap("All")
         desc("G3.jpg").click()
         see("G3.jpg")
-        desc("Add to favorites").click()
-        desc("Remove from favorites")
+        tap("Favorite")
+        waitFor("kein Favorit") { com.xaytag.app.data.MediaLibrary.isFavorite(context, File(dir, "G3.jpg")) }
         device.pressBack()
         tap("Favorites")
         desc("G3.jpg")
@@ -695,6 +695,7 @@ class DeviceTest {
                 tap("All")
                 shot("90-gallery-$mode")
                 openFolder(dir)
+                see("G1.jpg")
                 see("Notizen.txt")
                 shot("91-folder-$mode")
                 tap("G1.jpg")
