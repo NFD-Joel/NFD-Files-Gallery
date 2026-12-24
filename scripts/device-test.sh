@@ -7,7 +7,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell appops set $APP MANAGE_EXTERNAL_STORAGE allow
 adb shell am instrument -w -e seed yes -e class com.xaytag.app.PerfSeed $APP.test/androidx.test.runner.AndroidJUnitRunner
-mkdir -p shots
+mkdir -p shots; adb shell settings put global hide_error_dialogs 1; adb shell am force-stop com.android.launcher3; adb shell input keyevent BACK
 measure() {
   adb uninstall $APP > /dev/null; adb install "$2" > /dev/null
   adb shell appops set --uid $APP MANAGE_EXTERNAL_STORAGE allow; adb shell appops get $APP MANAGE_EXTERNAL_STORAGE
@@ -28,5 +28,5 @@ measure() {
   done
 }
 NEU=$(ls app/build/outputs/apk/release/*.apk)
-for r in 1 2 3; do measure ALT alt.apk; measure NEU "$NEU"; done | sed 's/^/PERF /'
+for r in 1 2 3; do adb shell input keyevent BACK; measure ALT alt.apk; measure NEU "$NEU"; done | sed 's/^/PERF /'
 adb exec-out screencap -p > shots/99.png
