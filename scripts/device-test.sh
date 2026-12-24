@@ -5,6 +5,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell appops set com.xaytag.files MANAGE_EXTERNAL_STORAGE allow
 adb logcat -c
+# Hängt der Startbildschirm des Emulators, soll das keine Tests verdecken.
+adb shell settings put global hide_error_dialogs 1
 adb shell am instrument -w com.xaytag.files.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt | sed 's/^/RESULT /'
 mkdir -p shots
 adb pull /sdcard/Download/shots/. shots/ >/dev/null 2>&1

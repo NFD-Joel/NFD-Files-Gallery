@@ -970,7 +970,7 @@ class DeviceTest {
     private fun launchers() = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName), 0).map { it.activityInfo.name.substringAfterLast('.') }
 
     private fun scrollTo(text: String) {
-        androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(androidx.test.uiautomator.UiSelector().description(text))
+        androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(androidx.test.uiautomator.UiSelector().text(text))
     }
 
     @Test fun iconColors() {
@@ -983,10 +983,13 @@ class DeviceTest {
             see("This folder is empty.")
             device.pressBack()
             tap("Settings")
-            scrollTo("Soft grey")
+            shot("94-settings")
+            scrollTo("Icon of NFD Gallery")
+            tap("Icon of NFD Gallery")
             tap("Soft orange")
             waitFor("${list()}") { list() == setOf("MainActivity", "GallerySoftOrange") }
             shot("95-gallery-icon")
+            device.pressBack()
             // Das umgefärbte Icon öffnet weiter die Galerie, das andere die Dateien
             launchIcon("com.xaytag.app.GallerySoftOrange")
             see("Favorites")

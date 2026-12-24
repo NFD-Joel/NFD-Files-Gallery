@@ -8,7 +8,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -69,32 +75,45 @@ class AppIcon(private val context: Context, private val first: String, private v
     )
 }
 
-/** Auswahl in den Einstellungen: oben kräftig, unten zart. */
+/** Ein Feld mit dem Icon in seiner Farbe. */
+@Composable
+private fun Preview(icon: Int, c: IconColor, size: Int) = Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.31f).dp)).background(c.color), Alignment.Center) {
+    Icon(painterResource(icon), null, Modifier.requiredSize((size * 1.5f).dp), tint = if (c.soft) Color(0xFF2A2B2F) else Color.White)
+}
+
+/** Zeile in den Einstellungen. Antippen öffnet die Auswahl: oben kräftig, unten zart. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IconPicker(title: String, icon: Int, app: AppIcon, now: IconColor?, onPick: (IconColor) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(16.dp, 10.dp)) {
-        Text(title)
-        Text("Your home screen may need a moment. If the icon disappears there, add it again from the app list.", Modifier.padding(top = 2.dp, bottom = 10.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        ICON_COLORS.chunked(4).chunked(2).forEach { group ->
-            Column(Modifier.padding(bottom = 8.dp).background(colors.surfaceContainerLow, RoundedCornerShape(18.dp)).padding(8.dp)) {
-                group.forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEach { c ->
-                            val on = c === now
-                            Box(
-                                Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { app.choose(c); onPick(c) }.semantics { contentDescription = c.label; selected = on }.padding(vertical = 6.dp),
-                                Alignment.Center,
-                            ) {
+    var open by remember { mutableStateOf(false) }
+    ListItem(
+        { Text(title) }, Modifier.clickable { open = true }, supportingContent = { Text(now?.label ?: "Hidden") },
+        trailingContent = { now?.let { Preview(icon, it, 44) } },
+    )
+    if (open) ModalBottomSheet(
+        { open = false }, sheetState = rememberModalBottomSheetState(true), containerColor = colors.background, dragHandle = null, shape = RoundedCornerShape(28.dp, 28.dp, 0.dp, 0.dp),
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 22.dp, 16.dp, 14.dp).navigationBarsPadding()) {
+            Text(title, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleLarge)
+            ICON_COLORS.chunked(8).forEach { group ->
+                Column(Modifier.padding(top = 14.dp).background(colors.surfaceContainerLow, RoundedCornerShape(18.dp)).padding(8.dp)) {
+                    group.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { c ->
+                                val on = c === now
                                 Box(
-                                    Modifier.size(64.dp).then(if (on) Modifier.border(2.5.dp, colors.onSurface, RoundedCornerShape(21.dp)) else Modifier).padding(5.dp).clip(RoundedCornerShape(17.dp)).background(c.color),
+                                    Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { app.choose(c); onPick(c) }.semantics { contentDescription = c.label; selected = on }.padding(vertical = 6.dp),
                                     Alignment.Center,
-                                ) { Icon(painterResource(icon), null, Modifier.requiredSize(81.dp), tint = if (c.soft) Color(0xFF2A2B2F) else Color.White) }
+                                ) {
+                                    Box(Modifier.size(64.dp).then(if (on) Modifier.border(2.5.dp, colors.onSurface, RoundedCornerShape(21.dp)) else Modifier), Alignment.Center) { Preview(icon, c, 54) }
+                                }
                             }
                         }
                     }
                 }
             }
+            Text("Your home screen may need a moment to update. If the icon disappears there, add it again from the app list.", Modifier.padding(4.dp, 14.dp, 4.dp, 0.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
