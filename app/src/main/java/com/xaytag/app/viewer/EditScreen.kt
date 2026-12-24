@@ -287,6 +287,7 @@ private class Scene(val image: Bitmap, val painter: PhotoPainter) {
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun PaintArea(
     scene: Scene, edit: PhotoEdit, tool: Tool, shape: Shape?, color: Int, width: Float, chosen: Int,
