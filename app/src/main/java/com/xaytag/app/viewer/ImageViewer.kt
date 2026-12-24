@@ -25,14 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -71,7 +63,11 @@ import com.xaytag.app.MainActivity
 import com.xaytag.app.R
 import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.formatSize
+import com.xaytag.app.data.Albums
 import com.xaytag.app.data.Edited
+import com.xaytag.app.ui.Action
+import com.xaytag.app.ui.Actions
+import com.xaytag.app.ui.AlbumSheet
 import com.xaytag.app.data.ImageEditor
 import com.xaytag.app.data.Hidden
 import com.xaytag.app.data.MediaLibrary
@@ -95,7 +91,7 @@ private const val MAX_SIDE = 4096
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
+fun ImageViewer(initial: List<Source>, start: Int, edit: Boolean = false, close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf(initial) }
@@ -108,9 +104,10 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
     var delete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val current = list.getOrNull(pager.currentPage)
-    var crop by remember { mutableStateOf(false) }
+    var crop by remember { mutableStateOf(edit) }
+    var sort by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    LaunchedEffect(current) { turns = 0 }
+    LaunchedEffect(current?.file, current?.stamp) { turns = 0 }
 
     /** Zeigt nach dem Speichern die neue Fassung. Eine Kopie kommt direkt hinter das Original. */
     fun edited(old: Source, result: Edited) {
@@ -132,9 +129,10 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
         }
     }
 
-    if (crop && current?.file != null) {
-        CropScreen(current.file, turns, { crop = false }) {
+    if (crop && current?.file != null && !current.video) {
+        EditScreen(current.file, turns, { crop = false; turns = 0 }) {
             crop = false
+            turns = 0
             edited(current, it)
         }
         return
@@ -149,10 +147,40 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter)) {
             TopAppBar(
                 title = { Text(current?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(close) { Icon(painterResource(R.drawable.back), "Back") } },
                 actions = {
+                    val file = current?.file
                     if (saving) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), color = Color.White)
-                    else if (turns % 4 != 0 && current?.file != null) Button(::saveRotation, Modifier.padding(end = 8.dp)) { Text("Save") }
+                    else if (turns % 4 != 0 && file != null) Button(::saveRotation, Modifier.padding(end = 8.dp)) { Text("Save") }
+                    if (current?.video != true) IconButton({ turns++ }, enabled = !saving) { Icon(painterResource(R.drawable.rotate), "Rotate") }
+                    if (file != null) {
+                        IconButton({ info = true }) { Icon(painterResource(R.drawable.info), "Details") }
+                        Box {
+                            IconButton({ menu = true }) { Icon(painterResource(R.drawable.more), "More") }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem({ Text("Show in folder") }, {
+                                    menu = false
+                                    context.startActivity(
+                                        Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_FOLDER, file.parent)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                    close()
+                                })
+                                for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, {
+                                    menu = false
+                                    store.pending = listOf(file)
+                                    context.startActivity(
+                                        Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_STORE, store.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                    close()
+                                })
+                                DropdownMenuItem({ Text("Open with another app") }, {
+                                    menu = false
+                                    openElsewhere(context, file)
+                                })
+                            }
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0x99000000), titleContentColor = Color.White,
@@ -161,55 +189,32 @@ fun ImageViewer(initial: List<Source>, start: Int, close: () -> Unit) {
             )
         }
         val file = current?.file
-        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter)) {
-            Row(
-                Modifier.fillMaxWidth().background(Color(0x99000000)).navigationBarsPadding().padding(8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                if (current?.video != true) IconButton({ turns++ }, enabled = !saving) { Icon(painterResource(R.drawable.rotate), "Rotate", tint = Color.White) }
-                if (file != null) {
-                    if (current.video != true) IconButton({ crop = true }, enabled = !saving) { Icon(painterResource(R.drawable.crop), "Crop", tint = Color.White) }
-                    var favorite by remember(file) { mutableStateOf(false) }
-                    LaunchedEffect(file) { favorite = withContext(Dispatchers.IO) { MediaLibrary.isFavorite(context, file) } }
-                    IconButton({
-                        val on = !favorite
-                        scope.launch {
-                            val error = withContext(Dispatchers.IO) { runCatching { MediaLibrary.setFavorite(context, file, on) }.exceptionOrNull() }
-                            if (error == null) favorite = on else toast(context, error.message ?: "Could not change the favorite")
-                        }
-                    }) {
-                        if (favorite) Icon(Icons.Default.Favorite, "Remove from favorites", tint = Color.White)
-                        else Icon(Icons.Default.FavoriteBorder, "Add to favorites", tint = Color.White)
-                    }
-                    IconButton({ context.startActivity(shareIntent(context, listOf(file))) }) { Icon(Icons.Default.Share, "Share", tint = Color.White) }
-                    IconButton({ info = true }) { Icon(Icons.Default.Info, "Details", tint = Color.White) }
-                    IconButton({ delete = true }) { Icon(Icons.Default.Delete, "Delete", tint = Color.White) }
-                    Box {
-                        IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More", tint = Color.White) }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem({ Text("Show in folder") }, {
-                                menu = false
-                                context.startActivity(
-                                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_FOLDER, file.parent)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                                close()
-                            })
-                            for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, {
-                                menu = false
-                                store.pending = listOf(file)
-                                context.startActivity(
-                                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_STORE, store.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                                close()
-                            })
-                            DropdownMenuItem({ Text("Open with another app") }, {
-                                menu = false
-                                openElsewhere(context, file)
-                            })
-                        }
+        // Das Wichtige liegt direkt unten, nicht in einem Menü.
+        if (file != null) AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter)) {
+            var favorite by remember(file) { mutableStateOf(false) }
+            LaunchedEffect(file) { favorite = withContext(Dispatchers.IO) { MediaLibrary.isFavorite(context, file) } }
+            Actions(color = Color(0x99000000)) {
+                Action(R.drawable.share, "Share") { context.startActivity(shareIntent(context, listOf(file))) }
+                if (!current.video) Action(R.drawable.edit, "Edit", enabled = !saving) { crop = true }
+                Action(if (favorite) R.drawable.heart_full else R.drawable.heart, "Favorite", favorite) {
+                    val on = !favorite
+                    scope.launch {
+                        val error = withContext(Dispatchers.IO) { runCatching { MediaLibrary.setFavorite(context, file, on) }.exceptionOrNull() }
+                        if (error == null) favorite = on else toast(context, error.message ?: "Could not change the favorite")
                     }
                 }
+                Action(R.drawable.album, "Album") { sort = true }
+                Action(R.drawable.trash, "Delete") { delete = true }
+            }
+        }
+        if (sort && file != null) AlbumSheet(1, { sort = false }) { dir, move ->
+            sort = false
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { Albums.put(context, listOf(file), dir, move) } }
+                result.onSuccess { new ->
+                    toast(context, Albums.message(new.size, dir, move))
+                    if (move) new.firstOrNull()?.let { n -> list = list.map { if (it == current) it.copy(name = n.name, file = n) else it } }
+                }.onFailure { toast(context, it.message ?: "Could not move the file") }
             }
         }
         if (info && file != null) {

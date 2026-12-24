@@ -19,7 +19,10 @@ import com.xaytag.app.core.albums
 import com.xaytag.app.core.filtered
 import com.xaytag.app.core.isWhatsApp
 import com.xaytag.app.core.timeline
+import com.xaytag.app.core.Progress
+import com.xaytag.app.data.Albums
 import com.xaytag.app.data.MediaLibrary
+import com.xaytag.app.data.Operations
 import com.xaytag.app.data.Prefs
 import com.xaytag.app.data.hasAllFiles
 import java.io.File
@@ -59,6 +62,7 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        viewModelScope.launch { Operations.finished.collect { refresh() } }
         app.contentResolver.registerContentObserver(MediaLibrary.files, true, observer)
     }
 
@@ -92,11 +96,13 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
         val list = (all ?: return).let { a -> if (whatsApp) a else withContext(Dispatchers.Default) { a.filterNot { it.isWhatsApp() } } }
         val dir = album
         val kind = filter
+        val target = adding
         val (groups, shown) = withContext(Dispatchers.Default) {
-            albums(list) to timeline(if (dir != null) list.filter { it.file.parentFile == dir } else list.filtered(kind))
+            // Beim Dazuholen fehlt, was schon im Album ist.
+            albums(list) to timeline(if (dir != null) list.filter { it.file.parentFile == dir } else list.filtered(kind).filter { it.file.parentFile != target })
         }
-        if (dir != album || kind != filter) return
-        albumList = groups
+        if (dir != album || kind != filter || target != adding) return
+        albumList = groups.let { withOwn(it, prefs) }
         cells = shown
         if (selection.isNotEmpty()) {
             val present = list.mapTo(HashSet()) { it.file }
@@ -106,6 +112,7 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
 
     fun choose(next: MediaFilter) {
         filter = next
+        showAlbums = false
         rearrange()
     }
 
@@ -134,6 +141,65 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
             columns = next
             prefs.galleryColumns = next
         }
+    }
+
+    // ---- Alben
+
+    /** Gesetzt, während Fotos für dieses Album ausgesucht werden. */
+    var adding by mutableStateOf<File?>(null)
+        private set
+
+    fun isOwn(dir: File) = Albums.isOwn(dir, prefs)
+
+    fun addTo(dir: File) {
+        adding = dir
+        album = null
+        choose(MediaFilter.ALL)
+    }
+
+    fun stopAdding() {
+        val dir = adding
+        adding = null
+        showAlbums = true
+        openAlbum(dir)
+    }
+
+    fun openAlbums() {
+        showAlbums = true
+        selection = emptySet()
+    }
+
+    private fun work(job: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching(job) }.exceptionOrNull()?.let { error = it.message ?: "Something went wrong" }
+            refresh()
+        }
+    }
+
+    fun create(name: String) = work {
+        val dir = Albums.create(prefs, name)
+        viewModelScope.launch { openAlbum(dir) }
+    }
+
+    fun rename(dir: File, name: String) = work {
+        val new = Albums.rename(getApplication(), prefs, dir, name)
+        viewModelScope.launch { if (album == dir) openAlbum(new) }
+    }
+
+    /** Läuft wie andere Dateivorgänge, mit Fortschritt und Abbrechen. */
+    private fun operate(title: String, job: (Progress) -> String) {
+        selection = emptySet()
+        if (!Operations.start(getApplication(), title, work = job)) error = "Another operation is still running"
+    }
+
+    fun put(files: List<File>, dir: File, move: Boolean) {
+        operate(if (move) "Moving" else "Copying") { Albums.message(Albums.put(getApplication(), files, dir, move, it).size, dir, move) }
+    }
+
+    fun delete(dir: File) {
+        val files = shown().map { it.file }
+        openAlbum(null)
+        operate("Deleting album") { Albums.delete(getApplication(), prefs, dir, files, it) }
     }
 
     fun favorite(files: List<File>, on: Boolean) {

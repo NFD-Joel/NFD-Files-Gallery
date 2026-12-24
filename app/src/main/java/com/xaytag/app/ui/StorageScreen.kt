@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -43,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.xaytag.app.R
 import com.xaytag.app.core.Analysis
 import com.xaytag.app.core.CancelledException
 import com.xaytag.app.core.DuplicateGroup
@@ -202,7 +202,7 @@ fun StorageScreen(model: MainViewModel, storage: StorageModel = viewModel()) {
             Column {
                 TopAppBar(
                     title = { Text("Storage") },
-                    navigationIcon = { IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                    navigationIcon = { IconButton({ model.back() }) { Icon(painterResource(R.drawable.back), "Back") } },
                     actions = {
                         val at = model.volumes.indexOfFirst { it.root == storage.root }
                         if (model.volumes.size > 1) TextButton({ storage.scan(model.volumes[(at + 1) % model.volumes.size].root) }) {
@@ -271,17 +271,12 @@ private fun Overview(root: File, a: Analysis) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = miniPlayerSpace)) {
         item { Text("${formatSize(used)} of ${formatSize(total)} used", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge) }
         items(rows.filter { it.second > 0 }) { (label, size, note) ->
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).card().padding(16.dp, 14.dp)) {
                 Row {
                     Text(label, Modifier.weight(1f))
                     Text(formatSize(size))
                 }
-                Box(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))) {
-                    Box(
-                        Modifier.fillMaxWidth((size.toFloat() / used.coerceAtLeast(1)).coerceIn(0.01f, 1f)).height(8.dp)
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
-                    )
-                }
+                Bar((size.toFloat() / used.coerceAtLeast(1)).coerceIn(0.01f, 1f), Modifier.padding(vertical = 8.dp))
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -291,13 +286,10 @@ private fun Overview(root: File, a: Analysis) {
 @Composable
 private fun FileRow(model: MainViewModel, item: Item, checked: Boolean, note: String, onToggle: () -> Unit) {
     val context = LocalContext.current
-    ListItem(
-        headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(note, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        leadingContent = { FileIcon(item, Modifier.size(44.dp)) },
-        trailingContent = { Checkbox(checked, { onToggle() }, Modifier.semantics { contentDescription = "Select ${item.name}" }) },
-        modifier = Modifier.clickable { openFile(context, item, model) },
-    )
+    Line(
+        item.name, note, Modifier.padding(horizontal = 16.dp, vertical = 3.dp).card(checked).clickable { openFile(context, item, model) },
+        { Checkbox(checked, { onToggle() }, Modifier.semantics { contentDescription = "Select ${item.name}" }) },
+    ) { FileIcon(item, Modifier.size(44.dp)) }
 }
 
 private fun place(item: Item, root: File?) = item.file.parent.orEmpty().removePrefix(root?.path.orEmpty()).ifEmpty { "/" }
@@ -331,8 +323,7 @@ private fun Duplicates(model: MainViewModel, storage: StorageModel) {
             }
             groups.forEachIndexed { i, group ->
                 item(key = "h$i${group.files.first().file.path}") {
-                    HorizontalDivider()
-                    Header("${group.files.size} × ${formatSize(group.size)}")
+                    Header("${group.files.size} × ${formatSize(group.size)}", Modifier.padding(start = 16.dp))
                 }
                 items(group.files, key = { it.file.path }) { item ->
                     FileRow(model, item, item.file in storage.chosen, "${place(item, storage.root)}\n${formatDate(item.modified)}") {

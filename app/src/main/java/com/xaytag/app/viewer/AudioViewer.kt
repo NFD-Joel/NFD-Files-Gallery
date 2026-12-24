@@ -20,10 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -109,7 +105,7 @@ fun AudioViewer(list: List<Source>, start: Int, close: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("Audio") },
-            navigationIcon = { IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { IconButton(close) { Icon(painterResource(R.drawable.back), "Back") } },
             actions = { if (track != null) TextButton({ Audio.stop(); close() }) { Text("Stop") } },
         )
     }) { insets ->
@@ -148,9 +144,9 @@ fun AudioViewer(list: List<Source>, start: Int, close: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 TextButton(Audio::nextSpeed) { Text(Audio.speed.toString().removeSuffix(".0") + "×") }
                 IconButton({ Audio.player?.seekToPrevious() }) { Icon(painterResource(R.drawable.skip_previous), "Previous") }
-                FilledIconButton(Audio::toggle, Modifier.size(68.dp)) {
+                FilledIconButton(Audio::toggle, Modifier.size(72.dp), shape = RoundedCornerShape(24.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)) {
                     if (Audio.playing) Icon(painterResource(R.drawable.pause), "Pause", Modifier.size(34.dp))
-                    else Icon(Icons.Default.PlayArrow, "Play", Modifier.size(34.dp))
+                    else Icon(painterResource(R.drawable.play), "Play", Modifier.size(34.dp))
                 }
                 IconButton({ Audio.player?.seekToNext() }, enabled = Audio.hasNext) { Icon(painterResource(R.drawable.skip_next), "Next") }
                 IconButton(Audio::toggleRepeat) {
@@ -175,8 +171,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
     val track = Audio.track ?: return
     val now = position()
     Surface(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), shape = MaterialTheme.shapes.medium,
-        tonalElevation = 6.dp, shadowElevation = 6.dp,
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 3.dp,
     ) {
         Column(
             Modifier.clickable { context.startActivity(Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PLAYER, true)) },
@@ -185,9 +180,9 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
                 Icon(painterResource(R.drawable.music), null, tint = MaterialTheme.colorScheme.primary)
                 Text(track.title, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton(Audio::toggle) {
-                    if (Audio.playing) Icon(painterResource(R.drawable.pause), "Pause audio") else Icon(Icons.Default.PlayArrow, "Resume audio")
+                    if (Audio.playing) Icon(painterResource(R.drawable.pause), "Pause audio") else Icon(painterResource(R.drawable.play), "Resume audio")
                 }
-                IconButton(Audio::stop) { Icon(Icons.Default.Close, "Stop audio") }
+                IconButton(Audio::stop) { Icon(painterResource(R.drawable.close), "Stop audio") }
             }
             if (track.length > 0) LinearProgressIndicator({ (now.toFloat() / track.length).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
         }

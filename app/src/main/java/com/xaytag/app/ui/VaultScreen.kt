@@ -23,13 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -57,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -69,6 +63,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.withResumed
+import com.xaytag.app.R
 import com.xaytag.app.core.FileOps
 import com.xaytag.app.core.Item
 import com.xaytag.app.core.Kind
@@ -116,7 +111,7 @@ fun HiddenScreen(model: MainViewModel) {
     }
     WhenInFront(secure) { ask() }
     Page(model, "Hidden folder") {
-        Icon(Icons.Default.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(painterResource(R.drawable.lock), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
         if (secure) {
             Text("Open it with your fingerprint. If that doesn't work, use your phone's PIN, pattern or password.")
             note?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -151,7 +146,7 @@ private fun Page(model: MainViewModel, title: String, content: @Composable () ->
     TopAppBar(
         title = { Text(title) },
         navigationIcon = {
-            IconButton({ Vault.pending = emptyList(); Hidden.pending = emptyList(); model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton({ Vault.pending = emptyList(); Hidden.pending = emptyList(); model.back() }) { Icon(painterResource(R.drawable.back), "Back") }
         },
     )
 }) { insets ->
@@ -225,7 +220,7 @@ private fun LockedVault(model: MainViewModel) = Page(model, "Vault") {
             note = result.fold({ if (it) null else "Wrong password" }, { it.message })
         }
     }
-    Icon(Icons.Default.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+    Icon(painterResource(R.drawable.lock), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
     if (Vault.pending.isNotEmpty()) Text("Unlock the vault to move ${plural(Vault.pending.size, "item")} into it.")
     Password(password, "Password", true, !busy, ::unlock) { password = it }
     note?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -289,15 +284,15 @@ private fun OpenStore(model: MainViewModel, store: SecretStore) {
         topBar = {
             if (selected.isNotEmpty()) TopAppBar(
                 title = { Text("${selected.size} selected") },
-                navigationIcon = { IconButton({ selected = emptySet() }) { Icon(Icons.Default.Close, "Clear selection") } },
-                actions = { TextButton({ selected = entries.orEmpty().toSet() }) { Text("All") } },
+                navigationIcon = { IconButton({ selected = emptySet() }) { Icon(painterResource(R.drawable.close), "Clear selection") } },
+                actions = { TextButton({ selected = entries.orEmpty().toSet() }) { Text("Select all") } },
             ) else TopAppBar(
                 title = { Text(store.label.replaceFirstChar { it.uppercase() }) },
-                navigationIcon = { IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton({ model.back() }) { Icon(painterResource(R.drawable.back), "Back") } },
                 actions = {
-                    IconButton({ store.lock(); model.back() }) { Icon(Icons.Default.Lock, "Lock ${store.label}") }
+                    IconButton({ store.lock(); model.back() }) { Icon(painterResource(R.drawable.lock), "Lock ${store.label}") }
                     if (store == Vault) Box {
-                        IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                        IconButton({ menu = true }) { Icon(painterResource(R.drawable.more), "More") }
                         DropdownMenu(menu, { menu = false }) {
                             if (finger) DropdownMenuItem({ Text("Turn off fingerprint") }, { menu = false; Vault.forgetFingerprint(activity); finger = false })
                             else DropdownMenuItem({ Text("Unlock with fingerprint") }, {
@@ -312,12 +307,12 @@ private fun OpenStore(model: MainViewModel, store: SecretStore) {
             )
         },
         bottomBar = {
-            if (selected.isNotEmpty()) BottomAppBar {
-                Button({
+            if (selected.isNotEmpty()) Actions {
+                Action(R.drawable.undo, "Restore") {
                     model.restoreFrom(store, selected.toList())
                     selected = emptySet()
-                }, Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Restore") }
-                OutlinedButton({ delete = true }, Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Delete forever") }
+                }
+                Action(R.drawable.trash, "Delete forever") { delete = true }
             }
         },
     ) { insets ->
@@ -402,16 +397,16 @@ private fun ChangePassword(model: MainViewModel, close: () -> Unit) {
 private fun VaultTile(entry: VaultEntry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val thumb by produceState<ImageBitmap?>(null, entry) { value = entry.store.thumb(entry)?.asImageBitmap() }
     Column(
-        Modifier.padding(3.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) markColor() else Color.Transparent)
+        Modifier.padding(3.dp).clip(RoundedCornerShape(18.dp)).background(if (selected) markColor() else Color.Transparent)
             .selectable(onClick, onLongClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)), Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)), Alignment.Center) {
             val image = thumb
             if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else TypeIcon(Item(entry.file.resolveSibling(entry.name), false, entry.size, entry.modified), Modifier.fillMaxSize(), true)
-            if (entry.kind == Kind.VIDEO) Icon(Icons.Default.PlayArrow, null, Modifier.size(36.dp).background(Color(0x99000000), RoundedCornerShape(50)), tint = Color.White)
-            if (selected) Icon(Icons.Default.CheckCircle, "Selected", Modifier.align(Alignment.TopEnd).padding(4.dp), tint = MaterialTheme.colorScheme.primary)
+            if (entry.kind == Kind.VIDEO) Icon(painterResource(R.drawable.play), null, Modifier.size(36.dp).background(Color(0x99000000), RoundedCornerShape(50)), tint = Color.White)
+            if (selected) Mark(Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
         Text(entry.name, Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
     }

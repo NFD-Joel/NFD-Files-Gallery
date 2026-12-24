@@ -6,6 +6,8 @@ import android.content.Intent
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,26 +85,20 @@ fun openElsewhere(context: Context, file: File, forceText: Boolean = false) {
 fun FileIcon(item: Item, modifier: Modifier = Modifier, large: Boolean = false) {
     val thumb by thumbnail(item)
     val image = thumb
-    if (image != null) Image(image, null, modifier.clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+    if (image != null) Image(image, null, modifier.clip(RoundedCornerShape(if (large) 16.dp else 14.dp)), contentScale = ContentScale.Crop)
     else TypeIcon(item, modifier, large)
 }
 
+/** Ordner als Symbol, Dateien mit ihrer Endung, beides auf einem grauen Quadrat. */
 @Composable
 fun TypeIcon(item: Item, modifier: Modifier = Modifier, large: Boolean = false) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        val colors = MaterialTheme.colorScheme
-        Icon(
-            painterResource(if (item.isFolder) R.drawable.folder else R.drawable.file), null,
-            Modifier.fillMaxSize().padding(if (large) 16.dp else 2.dp),
-            tint = if (item.isFolder) colors.primary else colors.secondary,
-        )
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.clip(RoundedCornerShape(if (large) 16.dp else 14.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
         val ext = extension(item.name).take(4).uppercase()
-        if (!item.isFolder && ext.isNotEmpty()) {
-            Text(
-                ext, Modifier.offset(y = if (large) 10.dp else 5.dp), color = colors.onSecondary,
-                fontSize = if (large) 15.sp else 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            )
-        }
+        if (item.isFolder || ext.isEmpty()) Icon(
+            painterResource(if (item.isFolder) R.drawable.folder else R.drawable.file), null, Modifier.size(if (large) 40.dp else 22.dp),
+            tint = if (item.isFolder) colors.primary else colors.onSurface,
+        ) else Text(ext, color = colors.onSurfaceVariant, fontSize = if (large) 19.sp else 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

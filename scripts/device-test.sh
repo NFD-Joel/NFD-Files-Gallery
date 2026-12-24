@@ -11,4 +11,22 @@ adb pull /sdcard/Download/shots/. shots/ >/dev/null 2>&1
 adb logcat -d -s AndroidRuntime:E NFD:E MediaProvider:E > shots/log.txt
 sed "s/^/RESULT LOG /" shots/log.txt | head -80
 cp result.txt shots/
+# Tempo: Kaltstart und Scrollen in der Galerie mit 500 Fotos. Nur zum Vergleichen zwischen zwei Versionen gedacht.
+APP=com.xaytag.files
+adb shell am instrument -w -e seed yes -e class com.xaytag.app.PerfSeed $APP.test/androidx.test.runner.AndroidJUnitRunner > /dev/null
+adb shell appops set $APP MANAGE_EXTERNAL_STORAGE allow
+{
+  for i in 1 2 3 4 5 6 7 8 9 10 11; do
+    adb shell am force-stop $APP; sleep 1
+    adb shell am start -W -a android.intent.action.MAIN -n $APP/com.xaytag.app.GalleryLauncher | tr -d '\r' | grep TotalTime
+    sleep 3
+  done
+  for round in 1 2 3; do
+    adb shell dumpsys gfxinfo $APP reset > /dev/null
+    for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 500 1800 500 500 180; sleep 0.4; done
+    for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 500 700 500 1900 180; sleep 0.4; done
+    adb shell dumpsys gfxinfo $APP | tr -d '\r' | grep -E 'Total frames|Janky frames:|50th percentile|90th percentile' | head -4
+  done
+} | tee shots/perf.txt | sed 's/^/PERF /'
+adb exec-out screencap -p > shots/99-perf.png
 grep -q '^OK (' result.txt

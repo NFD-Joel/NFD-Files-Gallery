@@ -350,4 +350,70 @@ class CoreTest {
         original.delete()
         assertTrue(safeToDelete(listOf(group), setOf(copy)).isEmpty())
     }
+
+    @Test fun photoFrameFitsAndReturns() {
+        for (turns in 0..3) {
+            // Ein Punkt oben links im gedrehten Ausschnitt muss oben links auf dem Bildschirm liegen.
+            val seen = CropRect(0.1f, 0.2f, 0.6f, 0.9f)
+            val f = Frame.fit(1f, 0.5f, turns, seen.beforeTurns(turns), 400f, 800f)
+            for ((x, y) in listOf(0.1f to 0.1f, 0.9f to 0.4f, 0.5f to 0.25f)) {
+                val (px, py) = f.toScreen(x, y)
+                val (bx, by) = f.toPhoto(px, py)
+                assertEquals(x, bx, 0.001f)
+                assertEquals(y, by, 0.001f)
+            }
+            val left = f.ox + seen.left * f.wide * f.k
+            val right = f.ox + seen.right * f.wide * f.k
+            val top = f.oy + seen.top * f.high * f.k
+            val bottom = f.oy + seen.bottom * f.high * f.k
+            assertEquals(400f, left + right, 0.1f)
+            assertEquals(800f, top + bottom, 0.1f)
+            assertTrue(left > -0.1f && top > -0.1f && (left < 0.1f || top < 0.1f))
+        }
+        // Einmal nach rechts gedreht liegt die linke untere Ecke oben links.
+        val f = Frame.fit(1f, 0.5f, 1, CropRect(), 500f, 1000f)
+        val (x, y) = f.toScreen(0f, 0.5f)
+        assertEquals(0f, x, 0.01f)
+        assertEquals(0f, y, 0.01f)
+    }
+
+    @Test fun editStepsMergeWhileDragging() {
+        val s = Steps(PhotoEdit())
+        assertTrue(s.now.isPlain)
+        s.set(PhotoEdit(1))
+        assertTrue(s.now.onlyTurned)
+        repeat(5) { s.set(s.now.copy(tone = Tone(brightness = it / 10f + 0.1f)), "b") }
+        s.set(s.now.copy(marks = listOf(Drawn(Shape.PEN, listOf(0f, 0f), 1, 0.1f))))
+        s.undo()
+        assertEquals(0.5f, s.now.tone.brightness, 0.001f)
+        s.undo()
+        assertEquals(PhotoEdit(1), s.now)
+        s.redo()
+        assertEquals(0.5f, s.now.tone.brightness, 0.001f)
+        s.set(s.now.copy(turns = 2), "b")
+        assertFalse(s.canRedo)
+        s.undo(); s.undo(); s.undo()
+        assertFalse(s.canUndo)
+        assertTrue(PhotoEdit(4).isPlain)
+    }
+
+    @Test fun toneMatrix() {
+        fun apply(t: Tone, r: Float, g: Float, b: Float) = t.matrix().let { m -> List(3) { i -> m[i * 5] * r + m[i * 5 + 1] * g + m[i * 5 + 2] * b + m[i * 5 + 4] } }
+        apply(Tone(), 10f, 100f, 200f).zip(listOf(10f, 100f, 200f)).forEach { (a, b) -> assertEquals(b, a, 0.01f) }
+        val grey = apply(Tone(color = -1f), 10f, 100f, 200f)
+        assertEquals(grey[0], grey[1], 0.01f)
+        assertEquals(grey[1], grey[2], 0.01f)
+        assertTrue(apply(Tone(brightness = 0.5f), 10f, 10f, 10f)[0] > 40)
+        assertTrue(apply(Tone(warmth = 1f), 100f, 100f, 100f).let { it[0] > it[1] && it[1] > it[2] })
+    }
+
+    @Test fun eraserHits() {
+        fun d(s: Shape) = Drawn(s, listOf(0.2f, 0.2f, 0.6f, 0.6f), 0, 0.01f)
+        assertTrue(d(Shape.LINE).isHit(0.4f, 0.41f, 0.01f))
+        assertFalse(d(Shape.BOX).isHit(0.4f, 0.4f, 0.01f))
+        assertTrue(d(Shape.BOX).isHit(0.6f, 0.3f, 0.01f))
+        assertFalse(d(Shape.CIRCLE).isHit(0.2f, 0.2f, 0.01f))
+        assertTrue(d(Shape.CIRCLE).isHit(0.4f, 0.2f, 0.01f))
+        assertTrue(Drawn(Shape.PEN, listOf(0.5f, 0.5f), 0, 0.01f).isHit(0.505f, 0.5f, 0.01f))
+    }
 }
