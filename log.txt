@@ -1,0 +1,2 @@
+--------- beginning of main
+12-24 21:35:51.663  1833  2052 E NFD     : Schlüssel aus Passwort: 3168 ms
