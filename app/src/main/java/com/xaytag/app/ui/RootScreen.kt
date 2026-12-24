@@ -8,20 +8,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.background
+import com.xaytag.app.viewer.miniPlayerSpace
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,7 +83,7 @@ fun RootScreen(model: MainViewModel, gallery: GalleryModel) {
             Screen.Vault -> VaultScreen(model)
             Screen.Hidden -> HiddenScreen(model)
         }
-        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp)) {
             SnackbarHost(snackbar)
             RunningCard()
             if (model.selection.isEmpty() && gallery.selection.isEmpty()) MiniPlayer()
@@ -96,8 +96,7 @@ private fun RunningCard() {
     val running by Operations.running.collectAsState()
     val state = running ?: return
     Surface(
-        Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.medium,
-        tonalElevation = 6.dp, shadowElevation = 6.dp,
+        Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 3.dp,
     ) {
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
@@ -138,72 +137,65 @@ private fun AccessScreen() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(model: MainViewModel) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val main = model.volumes.firstOrNull()?.root
     Scaffold(bottomBar = { TabBar(model) }, topBar = {
-        TopAppBar(
-            title = { Text("NFD Files") },
-            actions = {
-                if (main != null) IconButton({ model.open(Screen.Search(main)) }) { Icon(Icons.Default.Search, "Search") }
-                IconButton({ model.open(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
-            },
-        )
+        Row(Modifier.background(colors.background).statusBarsPadding().padding(20.dp, 10.dp, 10.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Files", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+            if (main != null) IconButton({ model.open(Screen.Search(main)) }) { Icon(painterResource(R.drawable.search), "Search") }
+            IconButton({ model.open(Screen.Settings) }) { Icon(painterResource(R.drawable.settings), "Settings") }
+        }
     }) { insets ->
-        LazyColumn(Modifier.padding(insets).fillMaxSize()) {
+        LazyColumn(Modifier.padding(insets).fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp + miniPlayerSpace), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(model.volumes, key = { it.root.path }) { v ->
-                Card({ model.open(Screen.Folder(v.root)) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    val total = remember(v, model.items) { v.root.totalSpace }
-                    val free = remember(v, model.items) { v.root.usableSpace }
-                    Column(Modifier.padding(16.dp)) {
-                        Text(v.name, style = MaterialTheme.typography.titleMedium)
-                        LinearProgressIndicator(
-                            { if (total > 0) (total - free).toFloat() / total else 0f }, Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        )
-                        Text("${formatSize(free)} free of ${formatSize(total)}", style = MaterialTheme.typography.bodySmall)
+                val total = remember(v, model.items) { v.root.totalSpace }
+                val free = remember(v, model.items) { v.root.usableSpace }
+                Column(Modifier.fillMaxWidth().card().clickable { model.open(Screen.Folder(v.root)) }.padding(18.dp, 16.dp)) {
+                    Text(v.name, style = MaterialTheme.typography.titleMedium)
+                    Bar(if (total > 0) (total - free).toFloat() / total else 0f, Modifier.padding(vertical = 12.dp))
+                    Text("${formatSize(free)} free of ${formatSize(total)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+            val places = buildList {
+                if (main != null) for ((path, label, icon) in listOf(
+                    Triple("Download", "Downloads", R.drawable.folder), Triple("DCIM/Camera", "Camera", R.drawable.folder),
+                    Triple("Pictures", "Pictures", R.drawable.folder), Triple("Documents", "Documents", R.drawable.folder),
+                )) File(main, path).takeIf { it.isDirectory }?.let { add(Triple(label, icon, Screen.Folder(it))) }
+                add(Triple("Storage", R.drawable.storage, Screen.Storage))
+                add(Triple("Hidden folder", R.drawable.hidden, Screen.Hidden))
+                add(Triple("Vault", R.drawable.lock, Screen.Vault))
+                add(Triple("Trash", R.drawable.trash, Screen.Trash))
+            }
+            items(places.chunked(2)) { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { (label, icon, target) ->
+                        Row(Modifier.weight(1f).card().clickable { model.open(target) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Square(icon)
+                            Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            if (main != null) {
-                val quick = listOf("Download" to "Downloads", "DCIM/Camera" to "Camera", "Pictures" to "Pictures", "Documents" to "Documents")
-                items(quick, key = { it.first }) { (path, label) ->
-                    val dir = File(main, path)
-                    if (dir.isDirectory) Place(label, null) { model.open(Screen.Folder(dir)) }
-                }
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text("Storage and duplicates") },
-                    leadingContent = { Icon(painterResource(R.drawable.storage), null, tint = MaterialTheme.colorScheme.primary) },
-                    modifier = Modifier.clickable { model.open(Screen.Storage) },
-                )
-            }
-            item { Place("Hidden folder", Icons.Default.Lock) { model.open(Screen.Hidden) } }
-            item { Place("Vault", Icons.Default.Lock) { model.open(Screen.Vault) } }
-            item { Place("Trash", Icons.Default.Delete) { model.open(Screen.Trash) } }
             if (model.favorites.isNotEmpty()) {
                 item { Header("Favorites") }
                 items(model.favorites, key = { "f" + it.path }) { dir ->
-                    Place(dir.name, Icons.Default.Star) { model.open(Screen.Folder(dir)) }
+                    Line(dir.name, null, Modifier.card().clickable { model.open(Screen.Folder(dir)) }) { Square(R.drawable.star) }
                 }
             }
             if (model.recents.isNotEmpty()) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Header("Recent", Modifier.weight(1f))
-                        TextButton(model::clearRecents, Modifier.padding(end = 8.dp)) { Text("Clear") }
+                        TextButton(model::clearRecents) { Text("Clear") }
                     }
                 }
                 items(model.recents, key = { "r" + it.path }) { file ->
                     val item = remember(file) { file.toItem() }
-                    ListItem(
-                        headlineContent = { Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text(file.parentFile?.name.orEmpty()) },
-                        leadingContent = { FileIcon(item, Modifier.size(40.dp)) },
-                        modifier = Modifier.clickable { openFile(context, item, model) },
-                    )
+                    Line(file.name, file.parentFile?.name, Modifier.card().clickable { openFile(context, item, model) }) { FileIcon(item, Modifier.size(44.dp)) }
                 }
             }
         }
@@ -212,16 +204,6 @@ private fun HomeScreen(model: MainViewModel) {
 
 @Composable
 fun Header(text: String, modifier: Modifier = Modifier) = Text(
-    text, modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp),
-    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-)
-
-@Composable
-private fun Place(label: String, icon: ImageVector?, onClick: () -> Unit) = ListItem(
-    headlineContent = { Text(label) },
-    leadingContent = {
-        val tint = MaterialTheme.colorScheme.primary
-        if (icon == null) Icon(painterResource(R.drawable.folder), null, tint = tint) else Icon(icon, null, tint = tint)
-    },
-    modifier = Modifier.clickable(onClick = onClick),
+    text, modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
+    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
 )

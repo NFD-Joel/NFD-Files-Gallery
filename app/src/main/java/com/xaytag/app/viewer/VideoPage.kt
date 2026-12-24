@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -151,17 +149,17 @@ fun VideoPage(source: Source, active: Boolean, autoplay: Boolean, bars: Boolean,
                 source.file?.let { f -> TextButton({ openElsewhere(context, f) }) { Text("Open with another app") } }
             }
             !playing && bars -> IconButton(::toggle, Modifier.size(76.dp).background(Color(0x99000000), CircleShape)) {
-                Icon(Icons.Default.PlayArrow, "Play", Modifier.size(48.dp), tint = Color.White)
+                Icon(painterResource(R.drawable.play), "Play", Modifier.size(48.dp), tint = Color.White)
             }
         }
         if (bars && !failed && length > 0) Row(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp).fillMaxWidth()
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (source.file != null) 78.dp else 12.dp).fillMaxWidth()
                 .background(Color(0x99000000)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(::toggle) {
                 if (playing) Icon(painterResource(R.drawable.pause), "Pause", tint = Color.White)
-                else Icon(Icons.Default.PlayArrow, "Resume", tint = Color.White)
+                else Icon(painterResource(R.drawable.play), "Resume", tint = Color.White)
             }
             Text(formatDuration(seeking?.let { (it * length).toLong() } ?: position), color = Color.White)
             Slider(

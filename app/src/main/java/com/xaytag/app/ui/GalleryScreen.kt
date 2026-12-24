@@ -31,15 +31,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -101,13 +98,20 @@ import kotlinx.coroutines.launch
 
 /** Umschalter zwischen Dateimanager und Galerie. */
 @Composable
-fun TabBar(model: MainViewModel) = NavigationBar {
-    NavigationBarItem(
-        model.tab == Tab.FILES, { model.tab = Tab.FILES }, { Icon(painterResource(R.drawable.folder), null) }, label = { Text("Files") },
+fun TabBar(model: MainViewModel) {
+    val colors = MaterialTheme.colorScheme
+    val look = NavigationBarItemDefaults.colors(
+        selectedIconColor = colors.onPrimaryContainer, indicatorColor = colors.primaryContainer, selectedTextColor = colors.primary,
+        unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant,
     )
-    NavigationBarItem(
-        model.tab == Tab.GALLERY, { model.tab = Tab.GALLERY }, { Icon(painterResource(R.drawable.photos), null) }, label = { Text("Gallery") },
-    )
+    NavigationBar(containerColor = colors.surfaceContainerLow, tonalElevation = 0.dp) {
+        NavigationBarItem(
+            model.tab == Tab.FILES, { model.tab = Tab.FILES }, { Icon(painterResource(R.drawable.folder), null) }, label = { Text("Files") }, colors = look,
+        )
+        NavigationBarItem(
+            model.tab == Tab.GALLERY, { model.tab = Tab.GALLERY }, { Icon(painterResource(R.drawable.photos), null) }, label = { Text("Gallery") }, colors = look,
+        )
+    }
 }
 
 private fun dayLabel(date: LocalDate): String {
@@ -119,13 +123,17 @@ private fun dayLabel(date: LocalDate): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryScreen(model: MainViewModel, gallery: GalleryModel) {
     val context = LocalContext.current
     val album = gallery.album
+    val adding = gallery.adding
     val selected = gallery.selection
     var delete by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf<File?>(null) }
+    var remove by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(gallery.error) {
         gallery.error?.let {
             model.message = it
@@ -133,54 +141,29 @@ fun GalleryScreen(model: MainViewModel, gallery: GalleryModel) {
         }
     }
     LaunchedEffect(model.settingsVersion) { gallery.refresh() }
-    BackHandler(selected.isNotEmpty() || album != null) {
-        if (selected.isNotEmpty()) gallery.selection = emptySet() else gallery.openAlbum(null)
+    BackHandler(selected.isNotEmpty() || album != null || adding != null || gallery.showAlbums) {
+        if (selected.isNotEmpty()) gallery.selection = emptySet()
+        else if (adding != null) gallery.stopAdding()
+        else if (album != null) gallery.openAlbum(null)
+        else gallery.choose(MediaFilter.ALL)
     }
-    fun open(media: Media) {
+    fun open(media: Media, edit: Boolean = false) {
         val list = gallery.shown()
         PagerList.sources = list.map { Source(it.file.name, it.file, null, it.isVideo) }
         context.startActivity(
             Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, media.file.path)
-                .putExtra(ViewerActivity.EXTRA_GALLERY, true),
+                .putExtra(ViewerActivity.EXTRA_GALLERY, true).putExtra(ViewerActivity.EXTRA_EDIT, edit),
         )
     }
 
     Scaffold(
-        topBar = {
-            Column {
-                when {
-                    selected.isNotEmpty() -> TopAppBar(
-                        title = { Text("${selected.size} selected") },
-                        navigationIcon = { IconButton({ gallery.selection = emptySet() }) { Icon(Icons.Default.Close, "Clear selection") } },
-                        actions = { TextButton({ gallery.selection = gallery.shown().mapTo(LinkedHashSet()) { it.file } }) { Text("All") } },
-                    )
-                    album != null -> TopAppBar(
-                        title = { Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        navigationIcon = { IconButton({ gallery.openAlbum(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                        actions = { TextButton({ model.openFromGallery(Screen.Folder(album)) }) { Text("Open folder") } },
-                    )
-                    else -> TopAppBar(
-                        title = { Text("NFD Gallery") },
-                        actions = {
-                            TextButton({ gallery.showAlbums = !gallery.showAlbums }) { Text(if (gallery.showAlbums) "Photos" else "Albums") }
-                            IconButton({ model.openFromGallery(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
-                        },
-                    )
-                }
-                // Bleibt auch beim Auswählen stehen, sonst springen die Bilder unter dem Finger weg.
-                if (album == null && !gallery.showAlbums) Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(
-                        MediaFilter.ALL to "All", MediaFilter.FAVORITES to "Favorites",
-                        MediaFilter.VIDEOS to "Videos", MediaFilter.SCREENSHOTS to "Screenshots",
-                    ).forEach { (f, label) -> FilterChip(gallery.filter == f, { gallery.choose(f) }, { Text(label) }) }
-                }
-            }
-        },
+        topBar = { GalleryHeader(model, gallery, { rename = album }, { remove = album }) },
         bottomBar = {
-            if (selected.isNotEmpty()) GalleryActions(model, gallery, selected.toList()) { delete = true }
+            val files = selected.toList()
+            if (adding != null) Actions {
+                Action(R.drawable.move, "Move here", enabled = files.isNotEmpty()) { gallery.put(files, adding, true); gallery.stopAdding() }
+                Action(R.drawable.copy, "Copy here", enabled = files.isNotEmpty()) { gallery.put(files, adding, false); gallery.stopAdding() }
+            } else if (files.isNotEmpty()) GalleryActions(model, gallery, files, { sort = true }, { open(it, true) }) { delete = true }
             else if (album == null) TabBar(model)
         },
     ) { insets ->
@@ -188,10 +171,13 @@ fun GalleryScreen(model: MainViewModel, gallery: GalleryModel) {
             val cells = gallery.cells
             when {
                 cells == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                gallery.showAlbums && album == null ->
-                    if (gallery.albumList.isEmpty()) Hint("No photos or videos yet.") else Albums(gallery.albumList, gallery.albumsState) { gallery.openAlbum(it) }
+                gallery.showAlbums && album == null -> AlbumGrid(gallery.albumList, gallery.albumsState, { naming = true }) { gallery.openAlbum(it) }
+                cells.isEmpty() && album != null -> Column(Modifier.align(Alignment.Center).padding(32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                    Text("This album is empty.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (gallery.isOwn(album)) Button({ gallery.addTo(album) }, shape = RoundedCornerShape(16.dp)) { Text("Choose photos") }
+                }
                 cells.isEmpty() -> Hint(if (gallery.filter == MediaFilter.FAVORITES) "Tap the heart on a photo to add it here." else "Nothing here yet.")
-                else -> Photos(gallery, cells, if (album != null) gallery.albumState else gallery.photoState, ::open)
+                else -> Photos(gallery, cells, if (album != null) gallery.albumState else gallery.photoState) { open(it) }
             }
         }
     }
@@ -205,12 +191,80 @@ fun GalleryScreen(model: MainViewModel, gallery: GalleryModel) {
             model.moveToTrash(files)
         }
     }
+    if (sort) {
+        val files = selected.toList()
+        AlbumSheet(files.size, { sort = false }) { dir, move -> sort = false; gallery.put(files, dir, move) }
+    }
+    if (naming) NameDialog("New album", "", "Create", onDismiss = { naming = false }) { gallery.create(it) }
+    rename?.let { dir -> NameDialog("Rename album", dir.name, "Rename", onDismiss = { rename = null }) { gallery.rename(dir, it) } }
+    remove?.let { dir ->
+        val count = gallery.shown().size
+        ConfirmDialog(
+            "Delete album?", if (count == 0) dir.name else "${dir.name} and its ${plural(count, "item")} move to the trash. You can restore them for 30 days.",
+            "Delete album", true, { remove = null },
+        ) { gallery.delete(dir) }
+    }
+}
+
+/** Beim Auswählen gleich hoch wie sonst, damit die Bilder nicht unter dem Finger wegspringen. */
+@Composable
+private fun GalleryHeader(model: MainViewModel, gallery: GalleryModel, onRename: () -> Unit, onRemove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val album = gallery.album
+    val adding = gallery.adding
+    val count = gallery.selection.size
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.background(colors.background).statusBarsPadding().padding(top = 10.dp, bottom = 10.dp)) {
+        Row(Modifier.padding(start = 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            when {
+                adding != null -> {
+                    IconButton(gallery::stopAdding) { Icon(painterResource(R.drawable.close), "Cancel") }
+                    Text(if (count > 0) "$count selected" else "Add to ${adding.name}", Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                count > 0 -> {
+                    IconButton({ gallery.selection = emptySet() }) { Icon(painterResource(R.drawable.close), "Clear selection") }
+                    Text("$count selected", Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleLarge)
+                    TextButton({ gallery.selection = gallery.shown().mapTo(LinkedHashSet()) { it.file } }) { Text("Select all") }
+                }
+                album != null -> {
+                    IconButton({ gallery.openAlbum(null) }) { Icon(painterResource(R.drawable.back), "Back") }
+                    Text(album.name, Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val own = remember(album) { gallery.isOwn(album) }
+                    if (own) IconButton({ gallery.addTo(album) }) { Icon(painterResource(R.drawable.plus), "Add photos") }
+                    if (own) IconButton(onRename) { Icon(painterResource(R.drawable.edit), "Rename album") }
+                    Box {
+                        IconButton({ menu = true }) { Icon(painterResource(R.drawable.more), "More") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text("Open folder") }, { menu = false; model.openFromGallery(Screen.Folder(album)) })
+                            if (own) DropdownMenuItem({ Text("Delete album", color = colors.error) }, { menu = false; onRemove() })
+                        }
+                    }
+                }
+                else -> {
+                    Text("Gallery", Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.headlineLarge)
+                    IconButton({ model.openFromGallery(Screen.Settings) }) { Icon(painterResource(R.drawable.settings), "Settings") }
+                }
+            }
+        }
+        if (album == null) Row(
+            Modifier.fillMaxWidth().alpha(if (count > 0 && adding == null) 0.4f else 1f).horizontalScroll(rememberScrollState()).padding(20.dp, 8.dp, 20.dp, 0.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            val free = count == 0
+            Choice("All", !gallery.showAlbums && gallery.filter == MediaFilter.ALL, free) { gallery.choose(MediaFilter.ALL) }
+            if (adding == null) Choice("Albums", gallery.showAlbums, free, gallery::openAlbums)
+            listOf(MediaFilter.FAVORITES to "Favorites", MediaFilter.VIDEOS to "Videos", MediaFilter.SCREENSHOTS to "Screenshots")
+                .forEach { (f, label) -> Choice(label, !gallery.showAlbums && gallery.filter == f, free) { gallery.choose(f) } }
+        }
+    }
 }
 
 @Composable
-private fun GalleryActions(model: MainViewModel, gallery: GalleryModel, files: List<File>, onDelete: () -> Unit) {
+private fun GalleryActions(model: MainViewModel, gallery: GalleryModel, files: List<File>, onAlbum: () -> Unit, onEdit: (Media) -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     var more by remember { mutableStateOf(false) }
+    val media = remember(files, gallery.cells) { val set = files.toSet(); gallery.shown().filter { it.file in set } }
+    val liked = media.isNotEmpty() && media.all { it.favorite }
     fun take(cut: Boolean) {
         more = false
         gallery.selection = emptySet()
@@ -219,27 +273,27 @@ private fun GalleryActions(model: MainViewModel, gallery: GalleryModel, files: L
         model.tab = Tab.FILES
         model.message = "Open the target folder and tap \"Paste here\""
     }
-    BottomAppBar {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton({
-                if (files.size > 200) toast(context, "Android can't share that many files at once")
-                else context.startActivity(shareIntent(context, files))
-            }) { Text("Share") }
-            TextButton({ gallery.favorite(files, true) }) { Text("Favorite") }
-            TextButton(onDelete) { Text("Delete") }
-            Box {
-                TextButton({ more = true }) { Text("More") }
-                DropdownMenu(more, { more = false }) {
-                    DropdownMenuItem({ Text("Remove from favorites") }, { more = false; gallery.favorite(files, false) })
-                    for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, {
-                        more = false
-                        gallery.selection = emptySet()
-                        store.pending = files
-                        model.openFromGallery(if (store == Hidden) Screen.Hidden else Screen.Vault)
-                    })
-                    DropdownMenuItem({ Text("Copy to…") }, { take(false) })
-                    DropdownMenuItem({ Text("Move to…") }, { take(true) })
-                }
+    Actions {
+        Action(R.drawable.share, "Share") {
+            if (files.size > 200) toast(context, "Android can't share that many files at once")
+            else context.startActivity(shareIntent(context, files))
+        }
+        val one = media.singleOrNull()?.takeIf { !it.isVideo }
+        if (one != null) Action(R.drawable.edit, "Edit") { gallery.selection = emptySet(); onEdit(one) }
+        Action(if (liked) R.drawable.heart_full else R.drawable.heart, "Favorite", liked) { gallery.favorite(files, !liked) }
+        Action(R.drawable.album, "Album", onClick = onAlbum)
+        Action(R.drawable.trash, "Delete", onClick = onDelete)
+        Box(Modifier.weight(1f)) {
+            Row { Action(R.drawable.more, "More") { more = true } }
+            DropdownMenu(more, { more = false }) {
+                for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, {
+                    more = false
+                    gallery.selection = emptySet()
+                    store.pending = files
+                    model.openFromGallery(if (store == Hidden) Screen.Hidden else Screen.Vault)
+                })
+                DropdownMenuItem({ Text("Copy to…") }, { take(false) })
+                DropdownMenuItem({ Text("Move to…") }, { take(true) })
             }
         }
     }
@@ -287,7 +341,7 @@ private fun Photos(gallery: GalleryModel, cells: List<Cell>, state: LazyGridStat
                     )
                     is Cell.Photo -> Photo(
                         cell.media, cell.media.file in selected,
-                        { if (gallery.selection.isEmpty()) onOpen(cell.media) else gallery.toggle(cell.media.file) },
+                        { if (gallery.selection.isEmpty() && gallery.adding == null) onOpen(cell.media) else gallery.toggle(cell.media.file) },
                         { gallery.toggle(cell.media.file) },
                     )
                 }
@@ -310,35 +364,35 @@ private fun Photo(media: Media, selected: Boolean, onClick: () -> Unit, onLongCl
             Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(end = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.PlayArrow, null, Modifier.size(16.dp), tint = Color.White)
+            Icon(painterResource(R.drawable.play), null, Modifier.size(16.dp), tint = Color.White)
             Text(formatDuration(media.duration), color = Color.White, style = MaterialTheme.typography.labelSmall)
         }
-        if (media.favorite) Icon(Icons.Default.Favorite, "Favorite", Modifier.align(Alignment.BottomStart).padding(5.dp).size(16.dp), tint = Color.White)
-        if (selected) Icon(
-            Icons.Default.CheckCircle, "Selected",
-            Modifier.align(Alignment.TopEnd).padding(4.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(50)),
-            tint = MaterialTheme.colorScheme.primary,
-        )
+        if (media.favorite) Icon(painterResource(R.drawable.heart_full), "Favorite", Modifier.align(Alignment.BottomStart).padding(5.dp).size(16.dp), tint = Color.White)
+        if (selected) Mark(Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
 
 @Composable
-private fun Albums(albums: List<Album>, state: LazyGridState, onOpen: (File) -> Unit) {
+private fun AlbumGrid(albums: List<Album>, state: LazyGridState, onNew: () -> Unit, onOpen: (File) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     LazyVerticalGrid(
-        GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp + miniPlayerSpace),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        items(albums, key = { it.dir.path }) { album ->
-            val thumb by mediaThumbnail(album.items.first())
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onOpen(album.dir) }) {
-                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                    thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        item(key = "new") {
+            Column(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onNew)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(colors.surfaceContainerLow, RoundedCornerShape(18.dp)), Alignment.Center) {
+                    Icon(painterResource(R.drawable.plus), null, Modifier.size(34.dp), tint = colors.primary)
                 }
-                Text(album.dir.name, Modifier.padding(start = 4.dp, top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    plural(album.items.size, "item"), Modifier.padding(start = 4.dp, bottom = 6.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("New album", Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, color = colors.primary)
+                Text("", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        items(albums, key = { it.dir.path }) { album ->
+            Column(Modifier.clip(RoundedCornerShape(18.dp)).clickable { onOpen(album.dir) }) {
+                Cover(album, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)))
+                Text(album.dir.name, Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(plural(album.items.size, "item"), Modifier.padding(start = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
     }
@@ -362,7 +416,7 @@ private fun FastScroll(cells: List<Cell>, state: LazyGridState) {
             Surface(
                 Modifier.align(Alignment.TopEnd).offset { IntOffset(-160, at) }.padding(top = 10.dp),
                 shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary,
-            ) { Text(label, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            ) { Text(label, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onPrimary) }
         }
         Box(
             Modifier.align(Alignment.TopEnd).offset { IntOffset(0, at) }.size(32.dp, 56.dp)

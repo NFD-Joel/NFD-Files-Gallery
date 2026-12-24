@@ -188,7 +188,6 @@ class DeviceTest {
         tap("Trash")
         see("Bild 2.jpg")
         shot("05-trash")
-        tap("Bild 2.jpg")
         tap("Restore")
         see("Restored")
         assertTrue(File(dir, "Bild 2.jpg").exists())
@@ -306,7 +305,7 @@ class DeviceTest {
         com.xaytag.app.data.rescan(context, listOf(dir))
         Thread.sleep(3000)
         launchIcon(MainActivity.GALLERY_LAUNCHER)
-        see("NFD Gallery")
+        see("Gallery")
         desc("G3.jpg")
         shot("20-gallery")
         assertFalse(device.hasObject(By.textContains("1970")))
@@ -522,16 +521,192 @@ class DeviceTest {
         com.xaytag.app.data.rescan(context, listOf(file))
         openFolder(dir)
         tap("Hand.jpg")
-        desc("Crop").click()
+        tap("Edit")
         tap("Square")
         val area = desc("Crop area").visibleBounds
         device.drag(area.centerX(), area.centerY(), area.centerX() - 200, area.centerY(), 30)
         shot("40-crop")
-        tap("Save copy")
-        waitFor("nicht gespeichert") { File(dir, "Hand_cropped.jpg").exists() }
-        val b = decoded(File(dir, "Hand_cropped.jpg"))
+        tap("Save")
+        tap("Save as copy")
+        waitFor("nicht gespeichert") { File(dir, "Hand_edited.jpg").exists() }
+        val b = decoded(File(dir, "Hand_edited.jpg"))
         assertTrue("${b.width}x${b.height}", kotlin.math.abs(b.width - b.height) <= 2)
         assertEquals(800, decoded(file).width)
+    }
+
+    /** Malen, Text, Verpixeln, Farben: Vorschau bedienen, speichern, Pixel in der Datei prüfen. */
+    @Test fun paintOnPhoto() {
+        val file = corners("Malen.jpg", Bitmap.CompressFormat.JPEG)
+        com.xaytag.app.data.rescan(context, listOf(file))
+        openFolder(dir)
+        tap("Malen.jpg")
+        shot("70-viewer")
+        tap("Edit")
+        tap("Draw")
+        val area = desc("Photo area").visibleBounds
+        // 800 x 400 füllt die Breite
+        val left = area.left; val w = area.width(); val h = w / 2; val top = area.centerY() - h / 2
+        fun x(p: Int) = left + w * p / 100
+        fun y(p: Int) = top + h * p / 100
+        desc("Black").click()
+        device.swipe(x(10), y(25), x(40), y(25), 30)
+        desc("Arrow").click()
+        desc("White").click()
+        device.swipe(x(60), y(75), x(90), y(60), 30)
+        desc("Rectangle").click()
+        device.swipe(x(60), y(10), x(90), y(40), 30)
+        shot("71-draw")
+        desc("Undo").click()
+        desc("Redo").click()
+        desc("Eraser").click()
+        device.click(x(90), y(25))
+        shot("72-erased")
+        desc("Undo").click()
+        tap("Hide")
+        device.swipe(x(40), y(40), x(60), y(60), 30)
+        Thread.sleep(500)
+        shot("73-hidden")
+        tap("Text")
+        tap("Add text")
+        device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000).text = "Hallo"
+        tap("Done")
+        tap("Background")
+        val m = desc("Photo area").visibleBounds
+        device.drag(m.centerX(), m.centerY(), m.centerX() - w / 4, m.centerY() + h / 4, 40)
+        shot("74-text")
+        tap("Adjust")
+        shot("75-adjust")
+        desc("Brightness")
+        tap("Save")
+        shot("76-save")
+        tap("Save as copy")
+        waitFor("nicht gespeichert") { File(dir, "Malen_edited.jpg").exists() }
+        val b = decoded(File(dir, "Malen_edited.jpg"))
+        assertEquals(800 to 400, b.width to b.height)
+        assertTrue("Strich ${Integer.toHexString(b.getPixel(200, 100))}", near(b.getPixel(200, 100), 0xFF202124.toInt()))
+        assertTrue("daneben", near(b.getPixel(200, 60), Color.RED))
+        assertTrue("Kasten", (690..750).any { near(b.getPixel(it, 100), Color.WHITE) })
+        // Mitte: aus vier Farben sind Mischfelder geworden, außen bleibt alles
+        assertTrue("Text fehlt", (0 until 800 step 4).any { px -> near(b.getPixel(px, 300), 0xFFFFFFFF.toInt()) })
+        assertEquals(800, decoded(file).width)
+        assertTrue(near(decoded(file).getPixel(200, 100), Color.RED))
+        see("Malen")
+        shot("77-saved")
+    }
+
+    /** Gedreht, zugeschnitten und bemalt zugleich, geprüft an der Datei. */
+    @Test fun editKeepsPlaces() = kotlinx.coroutines.runBlocking {
+        val file = corners("Alles.jpg", Bitmap.CompressFormat.JPEG)
+        android.media.ExifInterface(file).apply { setAttribute("DateTimeOriginal", "2024:05:06 07:08:09"); saveAttributes() }
+        com.xaytag.app.data.rescan(context, listOf(file)); mediaUri(file); Thread.sleep(500)
+        com.xaytag.app.data.MediaLibrary.setFavorite(context, file, true)
+        val dot = com.xaytag.app.core.Drawn(com.xaytag.app.core.Shape.PEN, listOf(0.75f, 0.125f), Color.BLACK, 0.05f)
+        val hide = com.xaytag.app.core.Drawn(com.xaytag.app.core.Shape.HIDE, listOf(0.6f, 0.2f, 0.9f, 0.3f), 0, 0f)
+        val edit = com.xaytag.app.core.PhotoEdit(1, com.xaytag.app.core.CropRect(0.5f, 0f, 1f, 1f), listOf(dot, hide), com.xaytag.app.core.Tone(color = -1f))
+        val out = com.xaytag.app.data.ImageEditor.edit(context, file, edit, true).file
+        assertEquals(file, out)
+        val b = decoded(out)
+        assertEquals(400 to 400, b.width to b.height)
+        // (600,100) im Original, im Ausschnitt (200,100), nach rechts gedreht (300,200)
+        assertTrue("Punkt", near(b.getPixel(299, 200), Color.BLACK))
+        // Oben rechts Grün, jetzt grau
+        b.getPixel(390, 10).let { assertTrue("grau ${Integer.toHexString(it)}", kotlin.math.abs(Color.red(it) - Color.green(it)) < 12 && Color.green(it) in 160..205) }
+        assertEquals("2024:05:06 07:08:09", android.media.ExifInterface(out).getAttribute("DateTimeOriginal"))
+        assertTrue(com.xaytag.app.data.MediaLibrary.isFavorite(context, out))
+        assertTrue(TrashBin(context).systemItems().any { it.name == "Alles.jpg" })
+    }
+
+    @Test fun albums() {
+        val pictures = File(root, "Pictures")
+        listOf("Urlaub", "Urlaub 2026", "Leer").forEach { File(pictures, it).deleteRecursively() }
+        com.xaytag.app.data.Prefs(context).albums = emptyList()
+        repeat(4) { photo("U$it.jpg", Color.HSVToColor(floatArrayOf(it * 70f, 0.5f, 0.8f)), 800, 600) }
+        com.xaytag.app.data.rescan(context, listOf(dir))
+        mediaUri(File(dir, "U3.jpg")); Thread.sleep(1500)
+        com.xaytag.app.data.MediaLibrary.setFavorite(context, File(dir, "U0.jpg"), true)
+        try {
+            launchIcon(MainActivity.GALLERY_LAUNCHER)
+            tap("All")
+            desc("U0.jpg").longClick()
+            see("1 selected")
+            desc("U1.jpg").click()
+            see("2 selected")
+            shot("80-actions")
+            tap("Album")
+            see("New album")
+            shot("81-sheet")
+            tap("New album")
+            fields("Urlaub")
+            tap("Create")
+            waitFor("nicht verschoben") { File(pictures, "Urlaub").list().orEmpty().filter { !it.startsWith(".") }.sorted() == listOf("U0.jpg", "U1.jpg") }
+            assertFalse(File(dir, "U0.jpg").exists())
+            see("Moved 2 items to Urlaub")
+            waitFor("Favorit verloren") { com.xaytag.app.data.MediaLibrary.isFavorite(context, File(pictures, "Urlaub/U0.jpg")) }
+            tap("Albums")
+            see("Urlaub")
+            shot("82-albums")
+            tap("Urlaub")
+            desc("U1.jpg")
+            // Weitere Fotos aus dem Album heraus dazuholen, als Kopie
+            desc("Add photos").click()
+            see("Add to Urlaub")
+            desc("U2.jpg").click()
+            shot("83-adding")
+            tap("Copy here")
+            waitFor("nicht kopiert") { File(pictures, "Urlaub/U2.jpg").exists() && File(dir, "U2.jpg").exists() }
+            desc("U2.jpg")
+            shot("84-album")
+            desc("Rename album").click()
+            fields("Urlaub 2026")
+            tap("Rename")
+            waitFor("nicht umbenannt") { File(pictures, "Urlaub 2026/U1.jpg").exists() }
+            see("Urlaub 2026")
+            desc("U0.jpg")
+            waitFor("Favorit nach Umbenennen verloren") { com.xaytag.app.data.MediaLibrary.isFavorite(context, File(pictures, "Urlaub 2026/U0.jpg")) }
+            desc("More").click()
+            tap("Delete album")
+            see("3 items")
+            device.findObjects(By.text("Delete album")).last().click()
+            waitFor("nicht gelöscht") { !File(pictures, "Urlaub 2026/U1.jpg").exists() }
+            assertTrue(TrashBin(context).systemItems().any { it.name == "U1.jpg" })
+            // Leeres Album
+            tap("New album")
+            fields("Leer")
+            tap("Create")
+            see("This album is empty.")
+            shot("85-empty")
+            device.pressBack()
+            see("Leer")
+        } finally {
+            listOf("Urlaub", "Urlaub 2026", "Leer").forEach { File(pictures, it).deleteRecursively() }
+        }
+    }
+
+    @Test fun darkAndLight() {
+        repeat(9) { photo("G$it.jpg", Color.HSVToColor(floatArrayOf(it * 40f, 0.45f, 0.75f)), 800, 600) }
+        File(dir, "Notizen.txt").writeText("x"); File(dir, "Plan.pdf").writeText("x"); File(dir, "Ordner").mkdir()
+        com.xaytag.app.data.rescan(context, listOf(dir))
+        Thread.sleep(2500)
+        try {
+            for (mode in listOf("yes", "no")) {
+                device.executeShellCommand("cmd uimode night $mode")
+                Thread.sleep(1200)
+                launchIcon(MainActivity.GALLERY_LAUNCHER)
+                tap("All")
+                shot("90-gallery-$mode")
+                openFolder(dir)
+                see("Notizen.txt")
+                shot("91-folder-$mode")
+                tap("G1.jpg")
+                desc("Rotate")
+                shot("92-photo-$mode")
+                device.pressBack()
+                tap("Home")
+                shot("93-home-$mode")
+            }
+        } finally {
+            device.executeShellCommand("cmd uimode night no")
+        }
     }
 
     @Test fun storageAndDuplicates() {
@@ -539,9 +714,9 @@ class DeviceTest {
         val b = File(dir, "Zweite Kopie.jpg").also { a.copyTo(it) }
         photo("Anderes.jpg", Color.rgb(200, 90, 70))
         launchIcon("com.xaytag.app.MainActivity")
-        repeat(4) { if (!device.hasObject(By.text("Storage and duplicates"))) device.pressBack(); Thread.sleep(500) }
-        if (!device.hasObject(By.text("Storage and duplicates"))) launchIcon("com.xaytag.app.MainActivity")
-        tap("Storage and duplicates")
+        repeat(4) { if (!device.hasObject(By.text("Storage"))) device.pressBack(); Thread.sleep(500) }
+        if (!device.hasObject(By.text("Storage"))) launchIcon("com.xaytag.app.MainActivity")
+        tap("Storage")
         see("Apps and system")
         shot("41-storage")
         tap("Large files")
@@ -592,7 +767,7 @@ class DeviceTest {
         }
         openFolder(dir)
         hold("Privat.jpg")
-        tap("All")
+        tap("Select all")
         see("5 selected")
         tap("More")
         tap("Move to vault")

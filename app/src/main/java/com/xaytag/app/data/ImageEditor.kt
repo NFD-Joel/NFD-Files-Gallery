@@ -3,12 +3,16 @@ package com.xaytag.app.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.ExifInterface
 import android.media.MediaScannerConnection
 import com.xaytag.app.core.CropRect
+import com.xaytag.app.core.Drawn
+import com.xaytag.app.core.PhotoEdit
+import com.xaytag.app.core.Shape
 import com.xaytag.app.core.PART_PREFIX
 import com.xaytag.app.core.freeFile
 import com.xaytag.app.core.patchJpegOrientation
@@ -57,7 +61,7 @@ object ImageEditor {
                 Edited(file, "Rotation saved")
             }
             "image/png", "image/webp" -> {
-                replace(context, file) { temp -> encode(file, temp, CropRect(), by, mime(file)) }
+                replace(context, file) { temp -> encode(context, file, temp, PhotoEdit(by), mime(file)) }
                 Edited(file, "Rotation saved")
             }
             else -> {
@@ -67,14 +71,19 @@ object ImageEditor {
         }
     }
 
-    suspend fun crop(context: Context, file: File, rect: CropRect, turns: Int, replace: Boolean, suffix: String = "cropped"): Edited {
+    /** [rect] gilt für das schon gedrehte Bild. */
+    suspend fun crop(context: Context, file: File, rect: CropRect, turns: Int, replace: Boolean, suffix: String = "cropped"): Edited =
+        edit(context, file, PhotoEdit(turns, rect.beforeTurns(turns)), replace, suffix)
+
+    suspend fun edit(context: Context, file: File, edit: PhotoEdit, replace: Boolean, suffix: String = "edited"): Edited {
+        if (replace && edit.onlyTurned) return rotate(context, file, edit.turns)
         val type = mime(file)
         val keepsType = type == "image/jpeg" || type == "image/png" || type == "image/webp"
         val dir = file.parentFile!!
         if (replace && keepsType) {
             val temp = freeFile(dir, "$PART_PREFIX${file.name}")
             try {
-                encode(file, temp, rect, turns, type)
+                encode(context, file, temp, edit, type)
                 keepDate(file, temp)
                 val favorite = MediaLibrary.isFavorite(context, file)
                 // Das Original bleibt 30 Tage im Papierkorb.
@@ -90,7 +99,7 @@ object ImageEditor {
         val extension = if (keepsType) file.extension else "jpg"
         val temp = freeFile(dir, "$PART_PREFIX${file.nameWithoutExtension}.$extension")
         try {
-            encode(file, temp, rect, turns, if (keepsType) type else "image/jpeg")
+            encode(context, file, temp, edit, if (keepsType) type else "image/jpeg")
             keepDate(file, temp)
             val target = freeFile(dir, "${file.nameWithoutExtension}_$suffix.$extension")
             if (!temp.renameTo(target)) throw IOException("Could not save the picture")
@@ -131,19 +140,37 @@ object ImageEditor {
         if (favorite) runCatching { MediaLibrary.setFavorite(context, file, true) }
     }
 
-    private fun encode(source: File, target: File, rect: CropRect, turns: Int, type: String) {
-        val part = rect.beforeTurns(turns)
+    private fun encode(context: Context, source: File, target: File, edit: PhotoEdit, type: String) {
+        val part = edit.crop
+        val turns = edit.turns
+        val paints = edit.marks.isNotEmpty() || !edit.tone.isPlain
         try {
+            var longest = 1f
+            var left = 0
+            var top = 0
             var bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(source)) { decoder, info, _ ->
                 if (info.isAnimated) throw IOException("Animated pictures can't be edited")
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val w = info.size.width
                 val h = info.size.height
+                longest = maxOf(w, h).toFloat()
+                decoder.isMutableRequired = paints
                 if (!part.isFull) {
                     val l = (part.left * w).toInt().coerceIn(0, w - 1)
                     val t = (part.top * h).toInt().coerceIn(0, h - 1)
+                    left = l
+                    top = t
                     decoder.crop = Rect(l, t, Math.round(part.right * w).coerceIn(l + 1, w), Math.round(part.bottom * h).coerceIn(t + 1, h))
                 }
+            }
+            if (paints) {
+                // Die Helligkeitskarte von HDR-Fotos passt nicht mehr zu dem, was darübergemalt wird.
+                if (android.os.Build.VERSION.SDK_INT >= 34) bitmap.gainmap = null
+                val hidden = edit.marks.filterIsInstance<Drawn>().filter { it.shape == Shape.HIDE }.associateWith { PhotoPainter.blocks(bitmap, it, longest, left, top) }
+                PhotoPainter.tint(bitmap, edit.tone)
+                val canvas = Canvas(bitmap)
+                canvas.translate(-left.toFloat(), -top.toFloat())
+                PhotoPainter(context).draw(canvas, edit.marks, longest, edit.tone) { hidden[it] }
             }
             if (Math.floorMod(turns, 4) != 0) {
                 bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(turns % 4 * 90f) }, false)

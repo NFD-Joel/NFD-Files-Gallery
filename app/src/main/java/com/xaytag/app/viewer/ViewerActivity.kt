@@ -10,13 +10,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.xaytag.app.AppTheme
 import com.xaytag.app.core.Kind
@@ -58,6 +61,7 @@ class ViewerActivity : ComponentActivity() {
             return
         }
         enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
         show(intent)
     }
 
@@ -86,13 +90,14 @@ class ViewerActivity : ComponentActivity() {
             setContent { AppTheme { Surface { AudioViewer(emptyList(), 0) { finish() } } } }
             return
         }
-        setContent { AppTheme { Surface { Viewer(path, intent.data, intent.type, asText, gallery) { finish() } } } }
+        setContent { AppTheme { Surface { Viewer(path, intent.data, intent.type, asText, gallery, !external && intent.getBooleanExtra(EXTRA_EDIT, false)) { finish() } } } }
     }
 
     companion object {
         const val EXTRA_PATH = "path"
         const val EXTRA_AS_TEXT = "asText"
         const val EXTRA_GALLERY = "gallery"
+        const val EXTRA_EDIT = "edit"
         const val EXTRA_VAULT = "vault"
         const val EXTRA_PLAYER = "player"
         const val SAMPLE = "nfd-default-check"
@@ -108,9 +113,9 @@ private fun VaultViewer(list: List<Source>, start: Int, close: () -> Unit) {
     }
     val source = list[start]
     when (source.vault!!.kind) {
-        Kind.IMAGE, Kind.VIDEO -> DarkBars { ImageViewer(list, start, close) }
+        Kind.IMAGE, Kind.VIDEO -> DarkBars { ImageViewer(list, start, close = close) }
         // Ohne Benachrichtigung, damit der Titel nicht auf dem Sperrbildschirm steht.
-        Kind.AUDIO -> DarkBars { ImageViewer(listOf(source.copy(video = true)), 0, close) }
+        Kind.AUDIO -> DarkBars { ImageViewer(listOf(source.copy(video = true)), 0, close = close) }
         Kind.PDF -> PdfViewer(source, close)
         else -> TextViewer(source, source.vault.kind == Kind.MARKDOWN, close)
     }
@@ -124,7 +129,7 @@ private sealed interface Loaded {
 }
 
 @Composable
-private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gallery: Boolean, close: () -> Unit) {
+private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gallery: Boolean, edit: Boolean, close: () -> Unit) {
     val context = LocalContext.current
     val loaded by produceState<Loaded?>(null, path, uri) {
         value = withContext(Dispatchers.IO) {
@@ -158,12 +163,12 @@ private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gal
     }
     when (val l = loaded) {
         null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-        is Loaded.Images -> DarkBars(uri != null) { ImageViewer(l.list, l.start, close) }
+        is Loaded.Images -> DarkBars(uri != null) { ImageViewer(l.list, l.start, edit, close) }
         is Loaded.Sounds -> AudioViewer(l.list, l.start, close)
         is Loaded.One -> when (l.kind) {
             Kind.AUDIO -> AudioViewer(listOf(l.source), 0, close)
             Kind.APK -> ApkViewer(l.source, close)
-            Kind.IMAGE, Kind.VIDEO -> DarkBars(uri != null) { ImageViewer(listOf(l.source.copy(video = l.kind == Kind.VIDEO)), 0, close) }
+            Kind.IMAGE, Kind.VIDEO -> DarkBars(uri != null) { ImageViewer(listOf(l.source.copy(video = l.kind == Kind.VIDEO)), 0, close = close) }
             Kind.PDF -> PdfViewer(l.source, close)
             Kind.MARKDOWN -> TextViewer(l.source, true, close)
             else -> TextViewer(l.source, false, close)
@@ -186,7 +191,7 @@ private fun DarkBars(follow: Boolean = false, content: @Composable () -> Unit) {
         activity.window.isNavigationBarContrastEnforced = false
         if (follow) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
     }
-    content()
+    AppTheme(true) { CompositionLocalProvider(LocalContentColor provides Color.White, content = content) }
 }
 
 private fun load(file: File, kind: Kind, sort: SortBy, descending: Boolean, hidden: Boolean): Loaded {

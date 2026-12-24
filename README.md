@@ -2,14 +2,15 @@
 
 Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-**Stand:** 0.6, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
+**Stand:** 0.7, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
 - Viewer für Bilder, PDF, Text (mit Bearbeiten) und Markdown
 - Galerie mit Zeitleiste, Alben, Favoriten und Filtern, eigenes Icon "NFD Gallery" (abschaltbar)
 - Videoplayer
-- Bilder drehen und zuschneiden
+- Alben anlegen, umbenennen und Fotos hinein verschieben oder kopieren
+- Bilder bearbeiten: drehen, zuschneiden, malen, Formen, Text, verpixeln, Helligkeit und Farben
 - Speicheranalyse und Suche nach doppelten Dateien (Vergleich des ganzen Inhalts)
 - Mehrere Dateien auswählen: halten und ziehen
 - Versteckter Ordner mit Fingerabdruck oder PIN des Handys
@@ -43,7 +44,12 @@ NFD Gallery als Standard für JPEG-Fotos wählen. Google Photos darf nicht insta
 - Wird ein ganzer Ordner gelöscht, kommt er am Stück in den Papierkorb der App.
 - Gespeicherte Drehungen ändern die Datei selbst. Immich erkennt sie dadurch als neues Bild und lädt sie noch einmal hoch.
   Die alte Fassung bleibt auf dem Server, bis man sie dort löscht.
-- Beim Zuschneiden mit "Replace" kommt das Original in den Papierkorb von Android.
+- Beim Bearbeiten mit "Replace photo" kommt das Original in den Papierkorb von Android.
+
+## Alben
+
+Ein Album ist ein Ordner in `Pictures`. Andere Apps sehen es genauso, und es bleibt nach einer Neuinstallation.
+Immich sichert nur die Ordner, die dort für die Sicherung ausgewählt sind. Neue Alben muss man dort einmal dazunehmen.
 
 ## Datum in der Galerie
 

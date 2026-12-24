@@ -6,15 +6,16 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,12 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.xaytag.app.R
 import com.xaytag.app.BuildConfig
 import com.xaytag.app.MainActivity
 import com.xaytag.app.data.plural
@@ -53,7 +56,7 @@ import java.io.File
 @Composable
 private fun SimpleBar(title: String, model: MainViewModel, actions: @Composable () -> Unit = {}) = TopAppBar(
     title = { Text(title) },
-    navigationIcon = { IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+    navigationIcon = { IconButton({ model.back() }) { Icon(painterResource(R.drawable.back), "Back") } },
     actions = { actions() },
 )
 
@@ -69,18 +72,14 @@ fun TrashScreen(model: MainViewModel) {
             when {
                 rows == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 rows.isEmpty() -> Hint("The trash is empty.")
-                else -> LazyColumn {
+                else -> LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(rows, key = { it.own?.second?.id ?: it.system!!.uri.toString() }) { row ->
                         Box {
-                            ListItem(
-                                headlineContent = { Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                supportingContent = {
-                                    Text("${row.from} · ${if (row.time > System.currentTimeMillis()) "date unknown" else relativeDate(row.time)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                modifier = Modifier.clickable { open = row },
-                            )
+                            Line(
+                                row.name, "${row.from} · ${if (row.time > System.currentTimeMillis()) "date unknown" else relativeDate(row.time)}",
+                                Modifier.card().clickable { open = row }, { TextButton({ model.restore(row) }) { Text("Restore") } },
+                            ) { TypeIcon(com.xaytag.app.core.Item(File(row.from, row.name), false, 0, row.time), Modifier.size(44.dp)) }
                             DropdownMenu(open == row, { open = null }) {
-                                DropdownMenuItem({ Text("Restore") }, { open = null; model.restore(row) })
                                 DropdownMenuItem({ Text("Delete forever", color = MaterialTheme.colorScheme.error) }, { open = null; purge = listOf(row) })
                             }
                         }
@@ -122,7 +121,7 @@ fun SettingsScreen(model: MainViewModel) {
     var daysMenu by remember { mutableStateOf(false) }
     Scaffold(topBar = { SimpleBar("Settings", model) }) { insets ->
         LazyColumn(Modifier.padding(insets).fillMaxSize()) {
-            item { Header("Set as default") }
+            item { Header("Set as default", Modifier.padding(start = 12.dp)) }
             item {
                 Text(
                     "Android asks once per file type. Tap a type, choose NFD and then \"Always\".",
@@ -137,7 +136,7 @@ fun SettingsScreen(model: MainViewModel) {
                     supportingContent = {
                         Text(if (own) "NFD is the default" else if (current != null) "Now: ${current.second}. Tap to open its settings" else "Not set")
                     },
-                    trailingContent = { if (own) Text("✓", color = MaterialTheme.colorScheme.primary) },
+                    trailingContent = { if (own) Icon(painterResource(R.drawable.check), null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable(enabled = !own) {
                         if (current != null) {
                             toast(context, "Open \"Open by default\" there and clear the defaults")
@@ -152,7 +151,7 @@ fun SettingsScreen(model: MainViewModel) {
                     },
                 )
             }
-            item { Header("Gallery") }
+            item { Header("Gallery", Modifier.padding(start = 12.dp)) }
             item {
                 val whatsApp = remember(model.settingsVersion) { model.prefs.showWhatsApp }
                 SwitchRow(
@@ -172,7 +171,7 @@ fun SettingsScreen(model: MainViewModel) {
                     )
                 }
             }
-            item { Header("Files") }
+            item { Header("Files", Modifier.padding(start = 12.dp)) }
             item {
                 SwitchRow("Show hidden files", null, hidden) { model.prefs.showHidden = it; model.changed() }
             }
@@ -192,7 +191,7 @@ fun SettingsScreen(model: MainViewModel) {
                     }
                 }
             }
-            item { Header("About") }
+            item { Header("About", Modifier.padding(start = 12.dp)) }
             item { ListItem(headlineContent = { Text("NFD Files ${BuildConfig.VERSION_NAME}") }, supportingContent = { Text("No internet permission, no Google services") }) }
         }
     }

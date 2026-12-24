@@ -26,6 +26,10 @@ class Prefs(context: Context) {
     var favorites: List<File>
         get() = files("favorites")
         set(v) = store("favorites", v)
+    /** Selbst angelegte Alben, damit auch leere erscheinen. */
+    var albums: List<File>
+        get() = files("albums")
+        set(v) = store("albums", v)
     val recents: List<File> get() = files("recents").filter { it.isFile }
 
     fun addRecent(file: File) = store("recents", (listOf(file) + files("recents")).distinct().take(20))

@@ -25,13 +25,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -111,9 +104,9 @@ fun FolderScreen(model: MainViewModel, dir: File) {
                 if (selected.isEmpty()) FolderBar(model, dir, grid) { ask = it }
                 else TopAppBar(
                     title = { Text("${selected.size} selected") },
-                    navigationIcon = { IconButton({ model.selection = emptySet() }) { Icon(Icons.Default.Close, "Clear selection") } },
+                    navigationIcon = { IconButton({ model.selection = emptySet() }) { Icon(painterResource(R.drawable.close), "Clear selection") } },
                     actions = {
-                        TextButton({ model.selection = items.orEmpty().mapTo(LinkedHashSet()) { it.file } }) { Text("All") }
+                        TextButton({ model.selection = items.orEmpty().mapTo(LinkedHashSet()) { it.file } }) { Text("Select all") }
                     },
                 )
                 PathBar(model, dir)
@@ -123,7 +116,7 @@ fun FolderScreen(model: MainViewModel, dir: File) {
             val clip = model.clip
             when {
                 selected.isNotEmpty() -> SelectionBar(model, dir, selected.toList()) { ask = it }
-                clip != null -> BottomAppBar {
+                clip != null -> BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Text(
                         "${plural(clip.files.size, "item")} to ${if (clip.cut) "move" else "copy"}",
                         Modifier.weight(1f).padding(start = 16.dp),
@@ -158,13 +151,13 @@ fun FolderScreen(model: MainViewModel, dir: File) {
                         Modifier.fillMaxSize().dragSelect(
                             model.gridState(dir), files, selected, { at -> model.gridState(dir).indexAt(at)?.let(files::getOrNull) },
                         ) { model.selection = it },
-                        model.gridState(dir), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 8.dp + miniPlayerSpace),
+                        model.gridState(dir), contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 12.dp + miniPlayerSpace),
                     ) { items(items, key = { it.name }) { Tile(it, it.file in selected, { click(it) }, { model.toggle(it.file) }) } }
                     else LazyColumn(
                         Modifier.fillMaxSize().dragSelect(
                             model.listState(dir), files, selected, { at -> model.listState(dir).indexAt(at)?.let(files::getOrNull) },
                         ) { model.selection = it },
-                        model.listState(dir), contentPadding = PaddingValues(bottom = miniPlayerSpace)) {
+                        model.listState(dir), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp + miniPlayerSpace), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(items, key = { it.name }) { RowItem(it, it.file in selected, null, { click(it) }, { model.toggle(it.file) }, true) }
                     }
                 }
@@ -226,14 +219,14 @@ private fun FolderBar(model: MainViewModel, dir: File, grid: Boolean, onAsk: (As
     val rootName = model.volumes.firstOrNull { it.root == dir }?.name
     TopAppBar(
         title = { Text(rootName ?: dir.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        navigationIcon = { IconButton({ model.back() }) { Icon(painterResource(R.drawable.back), "Back") } },
         actions = {
-            IconButton({ model.open(Screen.Search(dir)) }) { Icon(Icons.Default.Search, "Search") }
+            IconButton({ model.open(Screen.Search(dir)) }) { Icon(painterResource(R.drawable.search), "Search") }
             IconButton({ model.prefs.grid = !grid; model.changed() }) {
-                if (grid) Icon(Icons.AutoMirrored.Filled.List, "Show as list") else Icon(painterResource(R.drawable.grid), "Show as grid")
+                if (grid) Icon(painterResource(R.drawable.list), "Show as list") else Icon(painterResource(R.drawable.grid), "Show as grid")
             }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                IconButton({ menu = true }) { Icon(painterResource(R.drawable.more), "More") }
                 DropdownMenu(menu, { menu = false }) {
                     fun pick(action: () -> Unit) = { menu = false; action() }
                     DropdownMenuItem({ Text("New folder") }, pick { onAsk(Ask.NEW_FOLDER) })
@@ -262,7 +255,7 @@ private fun PathBar(model: MainViewModel, dir: File) {
     val parts = generateSequence(dir) { if (it == root) null else it.parentFile }.toList().reversed()
     val scroll = rememberScrollState()
     LaunchedEffect(dir, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(scroll).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).horizontalScroll(scroll).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(model::goHome) { Text("Home") }
         parts.forEach { part ->
             Text("›", color = MaterialTheme.colorScheme.outline)
@@ -281,36 +274,34 @@ private fun SelectionBar(model: MainViewModel, dir: File, files: List<File>, onA
         model.clip = Clip(files, cut)
         model.selection = emptySet()
     }
-    BottomAppBar {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton({ take(false) }) { Text("Copy") }
-            TextButton({ take(true) }) { Text("Move") }
-            TextButton({ onAsk(Ask.DELETE) }) { Text("Delete") }
-            Box {
-                TextButton({ more = true }) { Text("More") }
-                DropdownMenu(more, { more = false }) {
-                    fun pick(action: () -> Unit) = { more = false; action() }
-                    val one = files.singleOrNull()
-                    if (one != null) DropdownMenuItem({ Text("Rename") }, pick { onAsk(Ask.RENAME) })
-                    if (files.all { it.isFile }) DropdownMenuItem({ Text("Share") }, pick {
-                        if (files.size > 200) toast(context, "Android can't share that many files at once")
-                        else context.startActivity(shareIntent(context, files))
+    val one = files.singleOrNull()
+    Actions {
+        Action(R.drawable.copy, "Copy") { take(false) }
+        Action(R.drawable.move, "Move") { take(true) }
+        if (one != null) Action(R.drawable.edit, "Rename") { onAsk(Ask.RENAME) }
+        if (files.all { it.isFile }) Action(R.drawable.share, "Share") {
+            if (files.size > 200) toast(context, "Android can't share that many files at once")
+            else context.startActivity(shareIntent(context, files))
+        }
+        Action(R.drawable.trash, "Delete") { onAsk(Ask.DELETE) }
+        Box(Modifier.weight(1f)) {
+            Row { Action(R.drawable.more, "More") { more = true } }
+            DropdownMenu(more, { more = false }) {
+                fun pick(action: () -> Unit) = { more = false; action() }
+                if (one != null && one.isFile) {
+                    if (one.toItem().kind == Kind.ZIP) DropdownMenuItem({ Text("Unpack here") }, pick { model.unzip(one) })
+                    DropdownMenuItem({ Text("Open with another app") }, pick { openElsewhere(context, one) })
+                    DropdownMenuItem({ Text("Open as text") }, pick {
+                        context.startActivity(
+                            android.content.Intent(context, com.xaytag.app.viewer.ViewerActivity::class.java)
+                                .putExtra(com.xaytag.app.viewer.ViewerActivity.EXTRA_PATH, one.path)
+                                .putExtra(com.xaytag.app.viewer.ViewerActivity.EXTRA_AS_TEXT, true),
+                        )
                     })
-                    if (one != null && one.isFile) {
-                        if (one.toItem().kind == Kind.ZIP) DropdownMenuItem({ Text("Unpack here") }, pick { model.unzip(one) })
-                        DropdownMenuItem({ Text("Open with another app") }, pick { openElsewhere(context, one) })
-                        DropdownMenuItem({ Text("Open as text") }, pick {
-                            context.startActivity(
-                                android.content.Intent(context, com.xaytag.app.viewer.ViewerActivity::class.java)
-                                    .putExtra(com.xaytag.app.viewer.ViewerActivity.EXTRA_PATH, one.path)
-                                    .putExtra(com.xaytag.app.viewer.ViewerActivity.EXTRA_AS_TEXT, true),
-                            )
-                        })
-                    }
-                    for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, pick { model.askStore(store, files) })
-                    DropdownMenuItem({ Text("Create ZIP") }, pick { onAsk(Ask.ZIP) })
-                    DropdownMenuItem({ Text("Details") }, pick { onAsk(Ask.DETAILS) })
                 }
+                for (store in listOf(Hidden, Vault)) DropdownMenuItem({ Text("Move to ${store.label}") }, pick { model.askStore(store, files) })
+                DropdownMenuItem({ Text("Create ZIP") }, pick { onAsk(Ask.ZIP) })
+                DropdownMenuItem({ Text("Details") }, pick { onAsk(Ask.DETAILS) })
             }
         }
     }
@@ -318,26 +309,16 @@ private fun SelectionBar(model: MainViewModel, dir: File, files: List<File>, onA
 
 /** Zarte Markierung, auf der die normale Schrift in jedem Farbschema lesbar bleibt. */
 @Composable
-fun markColor() = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surface)
+fun markColor() = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RowItem(item: Item, selected: Boolean, place: String?, onClick: () -> Unit, onLongClick: () -> Unit, dragged: Boolean = false) {
-    ListItem(
-        headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(
-                place ?: if (item.isFolder) formatDate(item.modified) else "${formatSize(item.size)} · ${formatDate(item.modified)}",
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        },
-        leadingContent = { FileIcon(item, Modifier.size(40.dp)) },
-        trailingContent = if (selected) ({ Icon(Icons.Default.CheckCircle, "Selected", tint = MaterialTheme.colorScheme.primary) }) else null,
-        colors = ListItemDefaults.colors(
-            containerColor = if (selected) markColor() else MaterialTheme.colorScheme.surface,
-        ),
-        modifier = if (dragged) Modifier.selectable(onClick, onLongClick) else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    )
+    Line(
+        item.name, place ?: if (item.isFolder) formatDate(item.modified) else "${formatSize(item.size)} · ${formatDate(item.modified)}",
+        Modifier.card(selected).then(if (dragged) Modifier.selectable(onClick, onLongClick) else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)),
+        if (selected) ({ Mark() }) else null,
+    ) { FileIcon(item, Modifier.size(44.dp)) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -345,13 +326,13 @@ fun RowItem(item: Item, selected: Boolean, place: String?, onClick: () -> Unit, 
 private fun Tile(item: Item, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Column(
         Modifier.padding(3.dp)
-            .background(if (selected) markColor() else Color.Transparent, RoundedCornerShape(10.dp))
+            .background(if (selected) markColor() else Color.Transparent, RoundedCornerShape(18.dp))
             .selectable(onClick, onLongClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
             FileIcon(item, Modifier.fillMaxWidth().aspectRatio(1f), large = true)
-            if (selected) Icon(Icons.Default.CheckCircle, "Selected", Modifier.align(Alignment.TopEnd), tint = MaterialTheme.colorScheme.primary)
+            if (selected) Mark(Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
         Text(
             item.name, Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -383,14 +364,14 @@ fun SearchScreen(model: MainViewModel, dir: File) {
                     ),
                 )
             },
-            navigationIcon = { IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { IconButton({ model.back() }) { Icon(painterResource(R.drawable.back), "Back") } },
         )
     }) { insets ->
         Box(Modifier.padding(insets).fillMaxSize()) {
             when {
                 model.searching -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 model.hits.isEmpty() -> Hint(if (model.query.isBlank()) "Type part of a file name." else "Nothing found.")
-                else -> LazyColumn {
+                else -> LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(model.hits, key = { it.file.path }) { item ->
                         RowItem(item, false, item.file.parent.orEmpty().removePrefix(dir.path).ifEmpty { "/" }, {
                             if (item.isFolder) model.open(Screen.Folder(item.file)) else openFile(context, item, model)
