@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 APP=com.xaytag.files
-curl -sfL -o alt.apk https://github.com/NFD-Joel/NFD-Files-Gallery/releases/download/v0.6.33/NFD-Files-0.6.33.apk || gh release download v0.6.33 -p '*.apk' -O alt.apk
+curl -sfL -o alt.apk https://github.com/NFD-Joel/NFD-Files-Gallery/releases/download/v0.6.33/NFD-Files-Gallery-0.6.33.apk
 ls -l alt.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
