@@ -16,6 +16,8 @@ data class Media(
     val favorite: Boolean = false,
     /** Kein Aufnahmedatum gefunden, [time] ist nur das Änderungsdatum. */
     val guessed: Boolean = false,
+    /** Seit wann die Datei auf diesem Handy liegt. */
+    val added: Long = 0,
 )
 
 enum class MediaFilter { ALL, FAVORITES, VIDEOS, SCREENSHOTS }
@@ -23,11 +25,17 @@ enum class MediaFilter { ALL, FAVORITES, VIDEOS, SCREENSHOTS }
 fun Media.isScreenshot(): Boolean =
     file.path.contains("/Screenshots/", ignoreCase = true) || file.name.startsWith("Screenshot", ignoreCase = true)
 
-private val WHATSAPP = setOf("com.whatsapp", "com.whatsapp.w4b", "whatsapp", "whatsapp business", "whatsapp images", "whatsapp video")
+private val CHATS = Regex("(/Android/media/com\\.whatsapp[^/]*|/WhatsApp( Business)?/Media)/", RegexOption.IGNORE_CASE)
+private val NOT_LOADED = Regex("/(Sent|Private|\\.[^/]+|[^/]*(Profile Photos|Stickers|WallPaper)[^/]*)/", RegexOption.IGNORE_CASE)
 
-/** Alles, was WhatsApp ablegt: Fotos, Videos, GIFs und als Dokument geschickte Bilder. */
-fun Media.isWhatsApp(): Boolean =
-    generateSequence(file.parentFile) { it.parentFile }.any { it.name.lowercase() in WHATSAPP }
+/** Der eigene Speicher von WhatsApp mit allem aus den Chats. Ein Ordner wie "Pictures/WhatsApp" gehört nicht dazu, dort liegt nur bewusst Gespeichertes. */
+fun Media.isWhatsApp(): Boolean = CHATS.containsMatchIn(file.path)
+
+/** ALL alles, NEW nur ab einem Tag empfangene und geladene Dateien, NONE nichts aus den Chats. */
+enum class WhatsApp { ALL, NEW, NONE }
+
+fun Media.shownFor(mode: WhatsApp, since: Long): Boolean = mode == WhatsApp.ALL || !isWhatsApp() ||
+    mode == WhatsApp.NEW && added >= since && !NOT_LOADED.containsMatchIn(file.path)
 
 fun List<Media>.filtered(filter: MediaFilter): List<Media> = when (filter) {
     MediaFilter.ALL -> this

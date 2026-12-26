@@ -3,6 +3,7 @@ package com.xaytag.app.data
 import android.content.Context
 import androidx.core.content.edit
 import com.xaytag.app.core.SortBy
+import com.xaytag.app.core.WhatsApp
 import java.io.File
 
 class Prefs(context: Context) {
@@ -19,7 +20,16 @@ class Prefs(context: Context) {
     var trashDays: Int
         get() = p.getInt("trashDays", 30)
         set(v) = p.edit { putInt("trashDays", v) }
-    var showWhatsApp by bool("showWhatsApp", true)
+    /** Bis 0.7 nur an oder aus. Aus heißt jetzt: Altes bleibt weg, neu Geladenes erscheint. */
+    var whatsApp: WhatsApp
+        get() = WhatsApp.entries.firstOrNull { it.name == p.getString("whatsApp", null) } ?: if (p.getBoolean("showWhatsApp", true)) WhatsApp.ALL else WhatsApp.NEW
+        set(v) = p.edit {
+            putString("whatsApp", v.name)
+            putLong("whatsAppSince", System.currentTimeMillis())
+        }
+    /** Ab wann etwas als neu gilt. Beim ersten Mal ab gestern, damit gerade erst Geladenes gleich da ist. */
+    val whatsAppSince: Long
+        get() = p.getLong("whatsAppSince", 0).takeIf { it > 0 } ?: (System.currentTimeMillis() - 86_400_000).also { p.edit { putLong("whatsAppSince", it) } }
     var galleryColumns: Int
         get() = p.getInt("galleryColumns", 4)
         set(v) = p.edit { putInt("galleryColumns", v) }

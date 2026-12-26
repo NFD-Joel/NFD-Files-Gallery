@@ -261,6 +261,20 @@ class CoreTest {
         assertTrue(wa("$base/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/a.mp4"))
         assertTrue(wa("$base/WhatsApp/Media/WhatsApp Video/a.mp4"))
         assertFalse(wa("$base/DCIM/Camera/WhatsApp.jpg"))
+        // Bewusst gespeichert, also kein Chat-Speicher.
+        listOf("Pictures/WhatsApp", "Movies/WhatsApp", "DCIM/WhatsApp Images", "Download").forEach { assertFalse(it, wa("$base/$it/a.jpg")) }
+    }
+
+    @Test fun whatsAppDownloads() {
+        val chat = "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media"
+        fun m(p: String, added: Long) = Media(1, File(p), 0, 0, false, added = added)
+        val new = m("$chat/WhatsApp Images/a.jpg", 200)
+        assertTrue(new.shownFor(WhatsApp.NEW, 100))
+        assertFalse(new.shownFor(WhatsApp.NEW, 300))
+        assertFalse(new.shownFor(WhatsApp.NONE, 100))
+        assertTrue(m("$chat/WhatsApp Images/a.jpg", 0).shownFor(WhatsApp.ALL, 100))
+        listOf("WhatsApp Images/Sent", ".Statuses", "WhatsApp Profile Photos", "WhatsApp Stickers").forEach { assertFalse(it, m("$chat/$it/a.jpg", 200).shownFor(WhatsApp.NEW, 100)) }
+        assertTrue(m("/storage/emulated/0/Pictures/WhatsApp/a.jpg", 0).shownFor(WhatsApp.NONE, 100))
     }
 
     @Test fun apkStates() {

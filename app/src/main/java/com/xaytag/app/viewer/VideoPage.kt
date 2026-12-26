@@ -5,7 +5,6 @@ import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -62,13 +60,14 @@ import com.xaytag.app.core.formatDuration
 import com.xaytag.app.core.toItem
 import com.xaytag.app.data.Thumbs
 import com.xaytag.app.data.VaultDataSource
+import com.xaytag.app.ui.ZoomBox
 import com.xaytag.app.ui.openElsewhere
 import kotlinx.coroutines.delay
 
 /** [active]: nur die sichtbare Seite hält einen Player, sonst reicht das Vorschaubild. */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPage(source: Source, active: Boolean, autoplay: Boolean, bars: Boolean, onTap: () -> Unit) {
+fun VideoPage(source: Source, active: Boolean, autoplay: Boolean, bars: Boolean, close: () -> Unit, onTap: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
@@ -135,22 +134,26 @@ fun VideoPage(source: Source, active: Boolean, autoplay: Boolean, bars: Boolean,
         if (p.isPlaying) p.pause() else p.play()
     }
 
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onTap() } }, contentAlignment = Alignment.Center) {
-        val p = player
-        if (p != null && !failed) AndroidView(
-            factory = { TextureView(it) },
-            modifier = if (ratio > 0) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
-            update = { p.setVideoTextureView(it) },
-        )
-        if (!firstFrame && !failed) thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        when {
-            failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("This video can't be played.", color = Color.White)
-                source.file?.let { f -> TextButton({ openElsewhere(context, f) }) { Text("Open with another app") } }
+    // Der Regler unten liegt außerhalb, damit Spulen nichts verschiebt.
+    Box(Modifier.fillMaxSize()) {
+        ZoomBox(close, onTap = onTap, over = {
+            when {
+                failed -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("This video can't be played.", color = Color.White)
+                    source.file?.let { f -> TextButton({ openElsewhere(context, f) }) { Text("Open with another app") } }
+                }
+                !playing && bars -> IconButton(::toggle, Modifier.align(Alignment.Center).size(76.dp).background(Color(0x99000000), CircleShape)) {
+                    Icon(painterResource(R.drawable.play), "Play", Modifier.size(48.dp), tint = Color.White)
+                }
             }
-            !playing && bars -> IconButton(::toggle, Modifier.size(76.dp).background(Color(0x99000000), CircleShape)) {
-                Icon(painterResource(R.drawable.play), "Play", Modifier.size(48.dp), tint = Color.White)
-            }
+        }) {
+            val p = player
+            if (p != null && !failed) AndroidView(
+                factory = { TextureView(it) },
+                modifier = if (ratio > 0) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
+                update = { p.setVideoTextureView(it) },
+            )
+            if (!firstFrame && !failed) thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         }
         if (bars && !failed && length > 0) Row(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (source.file != null) 78.dp else 12.dp).fillMaxWidth()

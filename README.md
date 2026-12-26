@@ -2,14 +2,14 @@
 
 Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-**Stand:** 0.7, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
+**Stand:** 0.8, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
 - App-Icon in 16 Farben, wählbar in den Einstellungen
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
 - Viewer für Bilder, PDF, Text (mit Bearbeiten) und Markdown
 - Galerie mit Zeitleiste, Alben, Favoriten und Filtern, eigenes Icon "NFD Gallery" (abschaltbar)
-- Videoplayer
+- Videoplayer mit Zoom, nach unten wischen schließt die Ansicht
 - Alben anlegen, umbenennen und Fotos hinein verschieben oder kopieren
 - Bilder bearbeiten: drehen, zuschneiden, malen, Formen, Text, verpixeln, Helligkeit und Farben
 - Speicheranalyse und Suche nach doppelten Dateien (Vergleich des ganzen Inhalts)

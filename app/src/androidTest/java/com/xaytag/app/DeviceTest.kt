@@ -375,8 +375,12 @@ class DeviceTest {
             saveAttributes()
         }
         photo("Neu.jpg", Color.rgb(30, 110, 90))
-        val chat = File(dir, "WhatsApp Images").apply { mkdirs() }
+        val prefs = com.xaytag.app.data.Prefs(context)
+        prefs.whatsApp = com.xaytag.app.core.WhatsApp.ALL
+        val chat = File(dir, "WhatsApp/Media/WhatsApp Images").apply { mkdirs() }
         photo("x.jpg", Color.rgb(20, 140, 60)).renameTo(File(chat, "IMG-20221224-WA0003.jpg"))
+        val saved = File(dir, "Pictures/WhatsApp").apply { mkdirs() }
+        photo("y.jpg", Color.rgb(140, 90, 60)).renameTo(File(saved, "IMG-20221225-WA0004.jpg"))
         com.xaytag.app.data.rescan(context, listOf(dir))
         Thread.sleep(3000)
         launchIcon(AppActivity.GALLERY_LAUNCHER)
@@ -384,16 +388,89 @@ class DeviceTest {
         see("Dec 20, 2023")
         see("Dec 24, 2022")
         shot("25-years")
-        tap("Settings")
-        androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView("Show WhatsApp media")
-        tap("Show WhatsApp media")
-        shot("26-whatsapp")
-        device.pressBack()
+        fun choose(what: String) {
+            tap("Settings")
+            androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollTextIntoView("Show WhatsApp media")
+            tap("Show WhatsApp media")
+            tap(what)
+            see(what)
+            shot("26-whatsapp")
+            device.pressBack()
+        }
+        choose("Only new downloads")
+        // Altes verschwindet, bewusst Gespeichertes bleibt.
         desc("DSC_1.jpg")
         assertTrue(device.wait(Until.gone(By.desc("IMG-20221224-WA0003.jpg")), 8000))
-        assertFalse(device.hasObject(By.textContains("2022")))
+        desc("IMG-20221225-WA0004.jpg")
+        // Danach in WhatsApp geladen: erscheint.
+        photo("z.jpg", Color.rgb(20, 100, 160)).renameTo(File(chat, "IMG-20221226-WA0005.jpg"))
+        com.xaytag.app.data.rescan(context, listOf(dir))
+        desc("IMG-20221226-WA0005.jpg")
+        shot("27-whatsapp-new")
+        choose("Nothing")
+        assertTrue(device.wait(Until.gone(By.desc("IMG-20221226-WA0005.jpg")), 8000))
+        desc("IMG-20221225-WA0004.jpg")
         assertTrue(File(chat, "IMG-20221224-WA0003.jpg").exists())
-        com.xaytag.app.data.Prefs(context).showWhatsApp = true
+        prefs.whatsApp = com.xaytag.app.core.WhatsApp.ALL
+    }
+
+    private fun flick(down: Boolean = true) {
+        val x = device.displayWidth / 2; val h = device.displayHeight
+        if (down) device.swipe(x, h * 35 / 100, x, h * 70 / 100, 12) else device.swipe(x, h * 65 / 100, x, h * 30 / 100, 12)
+        Thread.sleep(800)
+    }
+    private fun twice() {
+        val t = android.os.SystemClock.uptimeMillis(); val x = device.displayWidth / 2f; val y = device.displayHeight * 0.4f
+        listOf(0L to 0, 40L to 1, 140L to 0, 180L to 1).forEachIndexed { i, (d, a) ->
+            while (android.os.SystemClock.uptimeMillis() < t + d) Thread.sleep(2)
+            val e = android.view.MotionEvent.obtain(t + if (i < 2) 0 else 140, t + d, a, x, y, 0)
+            e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            inst.uiAutomation.injectInputEvent(e, true)
+        }
+        Thread.sleep(900)
+    }
+    /** Wie viel vom Schirm schwarz ist, in Prozent. */
+    private fun black(): Int {
+        val b = inst.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        var n = 0; var all = 0
+        for (y in b.height / 5 until b.height * 7 / 10 step 20) for (x in 0 until b.width step 20) { all++; if (Color.red(b.getPixel(x, y)) + Color.green(b.getPixel(x, y)) + Color.blue(b.getPixel(x, y)) < 40) n++ }
+        return n * 100 / all
+    }
+
+    /** Runterwischen schließt, vergrößern geht bei Bild und Video, hochwischen und seitlich wischen schließen nicht. */
+    @Test fun viewerGestures() {
+        fun open() = device.hasObject(By.desc("Back").pkg(context.packageName))
+        photo("A.jpg", Color.rgb(200, 90, 40))
+        photo("B.jpg", Color.rgb(40, 90, 200))
+        val film = File(dir, "clip.mp4")
+        inst.context.assets.list("")!!.first { it.endsWith(".mp4") }.let { asset(it, "clip.mp4") }
+        for (name in listOf("A.jpg", "clip.mp4")) {
+            openFolder(dir)
+            tap(name)
+            desc("Back")
+            Thread.sleep(if (name == film.name) 3500 else 1200)
+            flick(false)
+            assertTrue("$name: hochwischen schließt nicht", open())
+            val before = black()
+            shot("28-zoom-${name.take(1)}-1")
+            twice()
+            shot("28-zoom-${name.take(1)}-2")
+            val after = black()
+            assertTrue("$name: vergrößert, schwarz $before -> $after", after < before - 10)
+            flick()
+            assertTrue("$name: vergrößert schließt Wischen nicht", open())
+            twice()
+            assertTrue("$name: wieder klein", black() > after + 10)
+            val x = device.displayWidth / 2; val h = device.displayHeight
+            // Nur ein Stück und langsam: das Bild kehrt zurück.
+            device.swipe(x, h * 40 / 100, x, h * 46 / 100, 60)
+            Thread.sleep(700)
+            assertTrue("$name: kurzes Ziehen schließt nicht", open())
+            shot("28-zoom-${name.take(1)}-3")
+            flick()
+            assertTrue("$name: runterwischen schließt", device.wait(Until.hasObject(By.text("B.jpg")), 5000))
+            see("B.jpg")
+        }
     }
 
     private fun asset(name: String, target: String) =

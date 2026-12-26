@@ -26,6 +26,7 @@ object MediaLibrary {
             MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DATE_TAKEN,
             MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.Files.FileColumns.MEDIA_TYPE,
             MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.IS_FAVORITE,
+            MediaStore.MediaColumns.DATE_ADDED,
         )
         val args = Bundle().apply {
             putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?,?)")
@@ -51,7 +52,7 @@ object MediaLibrary {
                 out += Media(
                     c.getLong(0), file, time ?: modified, modified,
                     c.getInt(4) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, c.getLong(5), c.getInt(6) == 1,
-                    guessed = time == null && cached < 0,
+                    guessed = time == null && cached < 0, added = c.getLong(7) * 1000,
                 )
             }
         }

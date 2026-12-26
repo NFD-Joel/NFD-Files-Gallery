@@ -9,18 +9,8 @@ import android.media.ExifInterface
 import android.widget.ImageView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -38,7 +28,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -47,11 +36,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -75,6 +61,7 @@ import com.xaytag.app.data.TrashBin
 import com.xaytag.app.data.Vault
 import com.xaytag.app.data.shareIntent
 import com.xaytag.app.ui.ConfirmDialog
+import com.xaytag.app.ui.ZoomBox
 import com.xaytag.app.ui.InfoDialog
 import com.xaytag.app.ui.formatDate
 import com.xaytag.app.ui.openElsewhere
@@ -141,8 +128,8 @@ fun ImageViewer(initial: List<Source>, start: Int, edit: Boolean = false, close:
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, key = { list[it].file?.path ?: list[it].vault?.file?.path ?: list[it].uri.toString() }, pageSpacing = 16.dp) { page ->
             val source = list[page]
-            if (source.video) VideoPage(source, page == pager.settledPage, source == opened, bars) { bars = !bars }
-            else ZoomImage(source, if (page == pager.currentPage) turns else 0) { bars = !bars }
+            if (source.video) VideoPage(source, page == pager.settledPage, source == opened, bars, close) { bars = !bars }
+            else ZoomImage(source, if (page == pager.currentPage) turns else 0, close) { bars = !bars }
         }
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter)) {
             TopAppBar(
@@ -252,7 +239,7 @@ private fun decode(context: Context, source: Source): Drawable {
 }
 
 @Composable
-private fun ZoomImage(source: Source, turns: Int, onTap: () -> Unit) {
+private fun ZoomImage(source: Source, turns: Int, close: () -> Unit, onTap: () -> Unit) {
     val context = LocalContext.current
     // Die Kamera schreibt ein Foto oft erst vorläufig und Sekunden später endgültig. Dann neu laden.
     var version by remember(source) { mutableIntStateOf(0) }
@@ -285,43 +272,8 @@ private fun ZoomImage(source: Source, turns: Int, onTap: () -> Unit) {
         // Gerade beim Überschreiben erwischt: das alte Bild stehen lassen.
         value = if (new is Picture.Failed && old is Picture.Ready && version > 0) old else new
     }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(turns) { scale = 1f; offset = Offset.Zero }
-
-    fun zoomTo(target: Float, at: Offset, pan: Offset = Offset.Zero) {
-        val new = target.coerceIn(1f, 10f)
-        val c = at - Offset(size.width / 2f, size.height / 2f)
-        val moved = (offset - c) * (new / scale) + c + pan
-        val limitX = size.width * (new - 1) / 2
-        val limitY = size.height * (new - 1) / 2
-        scale = new
-        offset = Offset(moved.x.coerceIn(-limitX, limitX), moved.y.coerceIn(-limitY, limitY))
-    }
-
-    Box(
-        Modifier.fillMaxSize().onSizeChanged { size = it }
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onTap() }, onDoubleTap = { zoomTo(if (scale > 1.05f) 1f else 2.5f, it) })
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        val fingers = event.changes.count { it.pressed }
-                        // Nicht vergrößert und ein Finger: das Wischen gehört dem Blättern.
-                        if (fingers > 0 && (scale > 1.01f || fingers > 1)) {
-                            val center = event.calculateCentroid(useCurrent = false)
-                            if (center != Offset.Unspecified) zoomTo(scale * event.calculateZoom(), center, event.calculatePan())
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
+    ZoomBox(close, Modifier.onSizeChanged { size = it }, reset = turns, onTap = onTap) {
         when (val p = picture) {
             null -> CircularProgressIndicator(color = Color.White)
             is Picture.Failed -> Text(p.reason, color = Color.White)
@@ -334,10 +286,8 @@ private fun ZoomImage(source: Source, turns: Int, onTap: () -> Unit) {
                 AndroidView(
                     factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
                     modifier = Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = scale * fit
-                        scaleY = scale * fit
-                        translationX = offset.x
-                        translationY = offset.y
+                        scaleX = fit
+                        scaleY = fit
                         rotationZ = turns * 90f
                     },
                     update = {

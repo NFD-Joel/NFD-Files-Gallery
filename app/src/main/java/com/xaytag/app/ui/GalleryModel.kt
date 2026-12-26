@@ -17,7 +17,8 @@ import com.xaytag.app.core.Media
 import com.xaytag.app.core.MediaFilter
 import com.xaytag.app.core.albums
 import com.xaytag.app.core.filtered
-import com.xaytag.app.core.isWhatsApp
+import com.xaytag.app.core.WhatsApp
+import com.xaytag.app.core.shownFor
 import com.xaytag.app.core.timeline
 import com.xaytag.app.core.Progress
 import com.xaytag.app.data.Albums
@@ -92,8 +93,9 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun arrange() {
-        val whatsApp = prefs.showWhatsApp
-        val list = (all ?: return).let { a -> if (whatsApp) a else withContext(Dispatchers.Default) { a.filterNot { it.isWhatsApp() } } }
+        val whatsApp = prefs.whatsApp
+        val since = prefs.whatsAppSince
+        val list = (all ?: return).let { a -> if (whatsApp == WhatsApp.ALL) a else withContext(Dispatchers.Default) { a.filter { it.shownFor(whatsApp, since) } } }
         val dir = album
         val kind = filter
         val target = adding

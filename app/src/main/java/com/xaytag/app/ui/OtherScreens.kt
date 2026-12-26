@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.xaytag.app.core.WhatsApp
 import com.xaytag.app.R
 import com.xaytag.app.BuildConfig
 import com.xaytag.app.AppActivity
@@ -168,10 +169,25 @@ fun SettingsScreen(model: MainViewModel) {
             }
             item { Header("Gallery", Modifier.padding(start = 12.dp)) }
             item {
-                val whatsApp = remember(model.settingsVersion) { model.prefs.showWhatsApp }
-                SwitchRow(
-                    "Show WhatsApp media", "Photos, videos and documents from WhatsApp. When off, they stay on your phone and in Files.", whatsApp,
-                ) { model.prefs.showWhatsApp = it; model.changed() }
+                val whatsApp = remember(model.settingsVersion) { model.prefs.whatsApp }
+                var menu by remember { mutableStateOf(false) }
+                val names = mapOf(WhatsApp.ALL to "Everything", WhatsApp.NEW to "Only new downloads", WhatsApp.NONE to "Nothing")
+                Box {
+                    ListItem(
+                        headlineContent = { Text("Show WhatsApp media") },
+                        supportingContent = {
+                            Text(names.getValue(whatsApp) + when (whatsApp) {
+                                WhatsApp.ALL -> ""
+                                WhatsApp.NEW -> ". Photos and videos you download in WhatsApp from now on appear here, older ones stay hidden."
+                                WhatsApp.NONE -> ". They stay on your phone and in Files."
+                            })
+                        },
+                        modifier = Modifier.clickable { menu = true },
+                    )
+                    DropdownMenu(menu, { menu = false }) {
+                        names.forEach { (mode, name) -> DropdownMenuItem({ Text(name) }, { menu = false; if (mode != whatsApp) { model.prefs.whatsApp = mode; model.changed() } }) }
+                    }
+                }
             }
             item { Header("Files", Modifier.padding(start = 12.dp)) }
             item {
