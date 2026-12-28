@@ -48,6 +48,21 @@
             android:windowSoftInputMode="adjustResize">
         </activity>
 
+        <!-- "Teilen" aus anderen Apps: legt die Dateien in einem Ordner ab. -->
+        <activity-alias
+            android:name=".SaveHere"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="Save to NFD Files"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Ein Eintrag je Icon-Farbe, immer nur einer ist an. Namen nie ändern, sonst verschwindet das Icon vom Startbildschirm. -->
         <activity-alias
             android:name=".MainActivity"

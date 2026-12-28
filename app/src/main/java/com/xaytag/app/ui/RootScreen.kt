@@ -142,7 +142,7 @@ private fun HomeScreen(model: MainViewModel) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val main = model.volumes.firstOrNull()?.root
-    Scaffold(bottomBar = { TabBar(model) }, topBar = {
+    Scaffold(bottomBar = { Column { if (model.incoming.isNotEmpty()) SaveBar(model); TabBar(model) } }, topBar = {
         Row(Modifier.background(colors.background).statusBarsPadding().padding(20.dp, 10.dp, 10.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Files", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
             if (main != null) IconButton({ model.open(Screen.Search(main)) }) { Icon(painterResource(R.drawable.search), "Search") }

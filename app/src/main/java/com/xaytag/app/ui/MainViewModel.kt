@@ -20,6 +20,7 @@ import com.xaytag.app.core.TrashEntry
 import com.xaytag.app.core.Zip
 import com.xaytag.app.core.listFolder
 import com.xaytag.app.core.search
+import com.xaytag.app.data.Incoming
 import com.xaytag.app.data.Operations
 import com.xaytag.app.data.Prefs
 import com.xaytag.app.data.SystemTrashItem
@@ -30,6 +31,7 @@ import com.xaytag.app.data.VaultEntry
 import com.xaytag.app.data.Volume
 import com.xaytag.app.data.hasAllFiles
 import com.xaytag.app.data.plural
+import com.xaytag.app.data.readShared
 import com.xaytag.app.data.rescan
 import com.xaytag.app.data.trashAll
 import com.xaytag.app.data.volumes
@@ -80,6 +82,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var selection by mutableStateOf<Set<File>>(emptySet())
     var clip by mutableStateOf<Clip?>(null)
+    /** Aus einer anderen App geteilt, wartet auf einen Ordner. */
+    var incoming by mutableStateOf<List<Incoming>>(emptyList())
     var message by mutableStateOf<String?>(null)
     var trash by mutableStateOf<List<TrashRow>?>(null)
         private set
@@ -287,6 +291,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (c.cut) rescan(app, c.files.filter { it.exists() })
             }
         }
+    }
+
+    /** Etwas wurde aus einer anderen App geteilt: Ordner zeigen und fragen, wohin. */
+    fun receive(intent: android.content.Intent) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val list = withContext(Dispatchers.IO) { readShared(app, intent) }
+            if (list.isEmpty()) {
+                message = "There was no file to save"
+                return@launch
+            }
+            incoming = list
+            clip = null
+            goHome()
+            val dir = prefs.saveFolder ?: File(android.os.Environment.getExternalStorageDirectory(), "Download")
+            open(Screen.Folder(dir))
+        }
+    }
+
+    fun incomingConflicts(target: File) = incoming.any { File(target, it.name).exists() }
+
+    fun saveIncoming(target: File, conflict: Conflict) {
+        val list = incoming
+        val app = getApplication<Application>()
+        selection = emptySet()
+        val started = Operations.start(app, "Saving", { list.sumOf { it.size } }) { p ->
+            val done = ArrayList<File>()
+            try {
+                list.forEach { f ->
+                    try {
+                        FileOps.receive(f.name, f.open, target, conflict, p)?.let(done::add)
+                    } catch (e: SecurityException) {
+                        throw java.io.IOException("The other app no longer shares ${f.name}. Share it again.")
+                    }
+                }
+            } finally {
+                rescan(app, done)
+            }
+            if (done.isEmpty()) "Nothing saved" else "Saved " + (done.singleOrNull()?.name ?: plural(done.size, "file"))
+        }
+        if (!started) {
+            message = "Another operation is still running"
+            return
+        }
+        incoming = emptyList()
+        prefs.saveFolder = target
     }
 
     fun moveToTrash(files: List<File>) {

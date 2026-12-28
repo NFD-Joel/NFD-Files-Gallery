@@ -64,6 +64,36 @@ object FileOps {
         }
     }
 
+    /** Legt Daten aus einer anderen App ab. null: übersprungen. Erscheint erst, wenn alles da ist. */
+    fun receive(name: String, input: () -> java.io.InputStream, dir: File, conflict: Conflict, progress: Progress = Progress()): File? {
+        if (!dir.isDirectory) throw IOException("The target folder does not exist")
+        progress.check()
+        val wanted = File(dir, name)
+        if (wanted.exists() && conflict == Conflict.SKIP) return null
+        progress.item(name)
+        val temp = freeFile(dir, "$PART_PREFIX${name.take(60)}")
+        try {
+            input().use { from ->
+                FileOutputStream(temp).use { to ->
+                    val buffer = ByteArray(1 shl 18)
+                    while (true) {
+                        progress.check()
+                        val n = from.read(buffer)
+                        if (n < 0) break
+                        to.write(buffer, 0, n)
+                        progress.bytes(n.toLong())
+                    }
+                    to.fd.sync()
+                }
+            }
+            val target = if (wanted.isDirectory || wanted.exists() && conflict == Conflict.KEEP_BOTH) freeFile(dir, name) else wanted
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            return target
+        } finally {
+            temp.delete()
+        }
+    }
+
     fun rename(file: File, newName: String): File {
         if (!isValidName(newName)) throw IOException("This name is not allowed")
         val target = File(file.parentFile, newName)

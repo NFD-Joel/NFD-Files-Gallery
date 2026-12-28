@@ -11,6 +11,16 @@ fun isValidName(name: String): Boolean =
 
 fun cleanName(name: String): String = name.replace(FORBIDDEN, "_").trim().ifEmpty { "_" }
 
+/** Name für eine Datei aus einer anderen App. Dem, was sie schickt, ist nicht zu trauen. [ext] kommt dazu, wenn keine Endung da ist. */
+fun incomingName(name: String?, ext: String?): String {
+    var n = name.orEmpty().substringAfterLast('/').let { if (it.isBlank()) "" else cleanName(it) }.trimStart('.').trim().ifEmpty { "Shared file" }
+    if (ext != null && !Regex(".+\\.[A-Za-z0-9]{1,8}").matches(n)) n += ".$ext"
+    val end = n.substringAfterLast('.', "").let { if (it.isEmpty() || it.length > 10) "" else ".$it" }
+    var base = n.removeSuffix(end)
+    while ((base + end).toByteArray().size > 200) base = base.dropLast(1)
+    return (base.trim() + end).ifEmpty { "Shared file" }
+}
+
 /** Freier Name im Ordner: "Foto.jpg" wird bei Bedarf zu "Foto (1).jpg". */
 fun freeFile(dir: File, name: String): File {
     val first = File(dir, name)

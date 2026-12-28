@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,7 +96,7 @@ fun FolderScreen(model: MainViewModel, dir: File) {
         if (canAskNotifications && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        model.paste(dir, conflict)
+        if (model.incoming.isNotEmpty()) model.saveIncoming(dir, conflict) else model.paste(dir, conflict)
     }
 
     Scaffold(
@@ -116,6 +117,7 @@ fun FolderScreen(model: MainViewModel, dir: File) {
             val clip = model.clip
             when {
                 selected.isNotEmpty() -> SelectionBar(model, dir, selected.toList()) { ask = it }
+                model.incoming.isNotEmpty() -> SaveBar(model, { ask = Ask.NEW_FOLDER }) { if (model.incomingConflicts(dir)) ask = Ask.CONFLICT else paste(Conflict.KEEP_BOTH) }
                 clip != null -> BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Text(
                         "${plural(clip.files.size, "item")} to ${if (clip.cut) "move" else "copy"}",
@@ -194,6 +196,25 @@ fun FolderScreen(model: MainViewModel, dir: File) {
         )
         Ask.DETAILS -> Details(files) { ask = null }
         null -> {}
+    }
+}
+
+/** Was aus einer anderen App kam. [onSave] fehlt, solange kein Ordner offen ist. */
+@Composable
+fun SaveBar(model: MainViewModel, onFolder: (() -> Unit)? = null, onSave: (() -> Unit)? = null) = Column(
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).then(if (onSave != null) Modifier.navigationBarsPadding() else Modifier).padding(18.dp, 12.dp, 12.dp, 8.dp),
+) {
+    val list = model.incoming
+    val size = list.sumOf { it.size }
+    Text(list.singleOrNull()?.name ?: plural(list.size, "file"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        (if (size > 0) formatSize(size) + ", " else "") + if (onSave != null) "open another folder or save it here" else "open a folder to save it",
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.End, Alignment.CenterVertically) {
+        TextButton({ model.incoming = emptyList() }) { Text("Cancel") }
+        if (onFolder != null) TextButton(onFolder) { Text("New folder") }
+        if (onSave != null) Button(onSave, Modifier.padding(start = 6.dp)) { Text("Save here") }
     }
 }
 

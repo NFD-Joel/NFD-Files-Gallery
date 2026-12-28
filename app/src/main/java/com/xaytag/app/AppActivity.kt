@@ -40,6 +40,10 @@ class AppActivity : ComponentActivity() {
 
     /** Welches der beiden Icons, oder "Show in folder" aus dem Betrachter. */
     private fun handle(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.receive(intent)
+            return
+        }
         if (intent.action == Intent.ACTION_MAIN) {
             model.tab = if (intent.component?.className?.startsWith("com.xaytag.app.Gallery") == true) Tab.GALLERY else Tab.FILES
         }

@@ -53,6 +53,8 @@ class DeviceTest {
         device.executeShellCommand("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE allow")
         device.executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         device.pressHome()
+        // Der Startbildschirm des Emulators hängt manchmal
+        device.wait(Until.findObject(By.pkg("android").text("Wait")), 1500)?.click()
         dir.deleteRecursively()
         dir.mkdirs()
         shots.mkdirs()
@@ -1048,6 +1050,27 @@ class DeviceTest {
 
     private fun scrollTo(text: String) {
         androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(androidx.test.uiautomator.UiSelector().text(text))
+    }
+
+    /** Wie aus einer anderen App: Teilen, Ordner wählen, speichern. */
+    @Test fun savesSharedFiles() {
+        fun media(name: String, text: String) = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply { put("_display_name", name); put("mime_type", "application/pdf"); put("relative_path", "Download/NFDShare") })!!.also { u -> context.contentResolver.openOutputStream(u)!!.use { it.write(text.toByteArray()) } }
+        val a = media("Angebot.pdf", "eins"); val b = media("Plan.pdf", "zwei")
+        val targets = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("application/pdf"), 0).map { it.activityInfo.name }
+        assertTrue("$targets", "com.xaytag.app.SaveHere" in targets)
+        fun send(i: Intent) = context.startActivity(i.setType("application/pdf").setClassName(context.packageName, "com.xaytag.app.SaveHere").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        try {
+            com.xaytag.app.data.Prefs(context).saveFolder = null
+            send(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, a)); see("Angebot.pdf"); see("Save here"); shot("90-teilen")
+            tap("Home"); see("open a folder to save it"); shot("91-teilen-start")
+            context.startActivity(Intent(context, AppActivity::class.java).putExtra(AppActivity.EXTRA_FOLDER, dir.path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); see("NFDTest"); tap("Save here"); see("Saved Angebot.pdf")
+            assertEquals("eins", File(dir, "Angebot.pdf").readText())
+            // Zwei auf einmal, eine gibt es schon. Der letzte Ordner ist gleich offen.
+            send(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(a, b))); see("2 files"); see("NFDTest"); tap("Save here"); tap("Keep both"); see("Saved 2 files"); shot("92-gespeichert")
+            assertEquals(setOf("Angebot.pdf", "Angebot (1).pdf", "Plan.pdf"), dir.list()!!.toSet())
+            // Text wird eine Textdatei
+            send(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Hallo")); tap("Save here"); see("Saved Shared text.txt"); assertEquals("Hallo", File(dir, "Shared text.txt").readText())
+        } finally { listOf(a, b).forEach { context.contentResolver.delete(it, null, null) } }
     }
 
     @Test fun iconColors() {

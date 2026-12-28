@@ -430,4 +430,16 @@ class CoreTest {
         assertTrue(d(Shape.CIRCLE).isHit(0.4f, 0.2f, 0.01f))
         assertTrue(Drawn(Shape.PEN, listOf(0.5f, 0.5f), 0, 0.01f).isHit(0.505f, 0.5f, 0.01f))
     }
+
+    @Test fun receivesFromOtherApps() {
+        val dir = java.nio.file.Files.createTempDirectory("in").toFile()
+        fun put(t: String, c: Conflict) = FileOps.receive("a.pdf", { t.byteInputStream() }, dir, c)?.name
+        assertEquals("a.pdf", put("1", Conflict.KEEP_BOTH)); assertEquals("a (1).pdf", put("2", Conflict.KEEP_BOTH)); assertEquals(null, put("3", Conflict.SKIP)); assertEquals("a.pdf", put("4", Conflict.REPLACE))
+        assertEquals("4", File(dir, "a.pdf").readText())
+        // Bricht die andere App ab, bleibt kein halber Rest liegen
+        assertTrue(runCatching { FileOps.receive("b.pdf", { object : java.io.InputStream() { var n = 0; override fun read(): Int = if (n++ < 9) 1 else throw java.io.IOException("weg") } }, dir, Conflict.REPLACE) }.isFailure)
+        assertEquals(setOf("a.pdf", "a (1).pdf"), dir.list()!!.toSet()); dir.deleteRecursively()
+        for ((n, e) in listOf("Plan.pdf" to "Plan.pdf", "../../x/böse.pdf" to "böse.pdf", ".." to "Shared file.pdf", null to "Shared file.pdf", "1234" to "1234.pdf", ".nomedia" to "nomedia.pdf", "a:b?.pdf" to "a_b_.pdf", "Rechnung Nr. 12" to "Rechnung Nr. 12.pdf")) assertEquals(e, incomingName(n, "pdf"))
+        assertEquals("Datei", incomingName("Datei", null)); val long = incomingName("ä".repeat(300) + ".pdf", "pdf"); assertTrue(long.endsWith("ä.pdf") && isValidName(long))
+    }
 }
