@@ -2,7 +2,7 @@
 
 Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Internet-Berechtigung, keine Google-Dienste, kein Tracking.
 
-**Stand:** 0.8, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
+**Stand:** 0.10, frühe Testversion. Teste sie zuerst mit Dateien, von denen du eine Kopie hast.
 
 - App-Icon in 16 Farben, wählbar in den Einstellungen
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
