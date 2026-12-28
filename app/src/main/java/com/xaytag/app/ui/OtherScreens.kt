@@ -209,6 +209,8 @@ fun SettingsScreen(model: MainViewModel) {
                     }
                 }
             }
+            item { Header("Quick settings tiles", Modifier.padding(start = 12.dp)) }
+            item { TileList { model.message = it } }
             item { Header("About", Modifier.padding(start = 12.dp)) }
             item { ListItem(headlineContent = { Text("NFD Files ${BuildConfig.VERSION_NAME}") }, supportingContent = { Text("No internet permission, no Google services") }) }
         }

@@ -44,6 +44,12 @@ class AppActivity : ComponentActivity() {
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.receive(intent)
             return
         }
+        if (intent.action == FILES || intent.action == PHOTOS) {
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            model.goHome()
+            model.tab = if (intent.action == PHOTOS) Tab.GALLERY else Tab.FILES
+            return
+        }
         if (intent.action == Intent.ACTION_MAIN) {
             model.tab = if (intent.component?.className?.startsWith("com.xaytag.app.Gallery") == true) Tab.GALLERY else Tab.FILES
         }
@@ -58,6 +64,8 @@ class AppActivity : ComponentActivity() {
     }
 
     companion object {
+        const val FILES = "com.xaytag.app.FILES"
+        const val PHOTOS = "com.xaytag.app.PHOTOS"
         const val GALLERY_LAUNCHER = "com.xaytag.app.GalleryLauncher"
         const val EXTRA_STORE = "com.xaytag.app.STORE"
         const val EXTRA_FOLDER = "com.xaytag.app.FOLDER"
