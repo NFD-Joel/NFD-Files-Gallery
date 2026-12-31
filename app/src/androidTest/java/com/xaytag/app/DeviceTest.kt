@@ -1114,7 +1114,7 @@ class DeviceTest {
     @Test fun wordFile() {
         asset("report.docx", "Bericht.docx"); asset("report.doc", "Alt.doc"); File(dir, "Kaputt.docx").writeText("nichts")
         openFolder(dir); tap("Bericht.docx"); see("Page view"); see("Motor test report"); see("Merged across"); shot("95-word")
-        tap("Search"); device.wait(Until.findObject(By.desc("Search text")), 5000).text = "phase"; see("1 / 1"); device.findObject(By.desc("Search text")).text = "the"; see("1 / "); shot("96-word-search"); tap("Close search")
+        tap("Search"); device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000).text = "phase"; see("1 / 1"); device.findObject(By.clazz("android.widget.EditText")).text = "e"; see("1 / "); shot("96-word-search"); tap("Close search")
         tap("Page view"); shot("97-word-page"); tap("Page view")
         // Bild, Formel und zweite Seite
         repeat(3) { device.swipe(500, 1600, 500, 500, 25) }; Thread.sleep(800); see("Last line of the report."); shot("98-word-end")

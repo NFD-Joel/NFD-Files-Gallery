@@ -18,6 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -176,7 +177,7 @@ fun WordViewer(source: Source, close: () -> Unit) {
             }
         },
     ) { insets ->
-        Column(Modifier.padding(insets).fillMaxSize().imePadding()) {
+        Column(Modifier.padding(insets).consumeWindowInsets(insets).fillMaxSize().imePadding()) {
             val failure = result?.exceptionOrNull()
             when {
                 failure != null -> Hint(failure.message.orEmpty())
