@@ -117,6 +117,7 @@ private fun VaultViewer(list: List<Source>, start: Int, close: () -> Unit) {
         // Ohne Benachrichtigung, damit der Titel nicht auf dem Sperrbildschirm steht.
         Kind.AUDIO -> DarkBars { ImageViewer(listOf(source.copy(video = true)), 0, close = close) }
         Kind.PDF -> PdfViewer(source, close)
+        Kind.WORD -> WordViewer(source, close)
         else -> TextViewer(source, source.vault.kind == Kind.MARKDOWN, close)
     }
 }
@@ -170,6 +171,7 @@ private fun Viewer(path: String?, uri: Uri?, type: String?, asText: Boolean, gal
             Kind.APK -> ApkViewer(l.source, close)
             Kind.IMAGE, Kind.VIDEO -> DarkBars(uri != null) { ImageViewer(listOf(l.source.copy(video = l.kind == Kind.VIDEO)), 0, close = close) }
             Kind.PDF -> PdfViewer(l.source, close)
+            Kind.WORD -> WordViewer(l.source, close)
             Kind.MARKDOWN -> TextViewer(l.source, true, close)
             else -> TextViewer(l.source, false, close)
         }

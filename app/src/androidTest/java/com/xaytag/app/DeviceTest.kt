@@ -1110,4 +1110,25 @@ class DeviceTest {
             gallery.choose(com.xaytag.app.ui.ICON_COLORS[0])
         }
     }
+
+    @Test fun wordFile() {
+        asset("report.docx", "Bericht.docx"); asset("report.doc", "Alt.doc"); File(dir, "Kaputt.docx").writeText("nichts")
+        openFolder(dir); tap("Bericht.docx"); see("Page view"); see("Motor test report"); see("Merged across"); shot("95-word")
+        tap("Search"); device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000).text = "phase"; see("1 / 1"); device.findObject(By.clazz("android.widget.EditText")).text = "e"; see("1 / "); shot("96-word-search"); tap("Close search")
+        tap("Page view"); shot("97-word-page"); tap("Page view")
+        // Bild, Formel und zweite Seite
+        repeat(3) { device.swipe(500, 1600, 500, 500, 25) }; Thread.sleep(800); see("Last line of the report."); shot("98-word-end")
+        device.setOrientationLeft(); Thread.sleep(2500); shot("98-word-turned"); device.setOrientationNatural(); Thread.sleep(1500)
+        tap("PDF, print"); Thread.sleep(7000); device.takeScreenshot(File(shots, "99-word-print.png")); device.pressBack(); see("Page view", 15_000)
+        tap("Edit with"); Thread.sleep(1000); see("Bericht.docx"); device.pressBack()
+        openFolder(dir); tap("Alt.doc"); see("Old Word format"); see("Motor test report"); shot("99-word-old"); device.pressBack()
+        tap("Kaputt.docx"); see("not a Word file"); device.pressBack()
+        // Dunkel, und aus einer anderen App
+        device.executeShellCommand("cmd uimode night yes"); Thread.sleep(1500)
+        try {
+            val type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            assertTrue(context.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://x/y"), type), 0).any { it.activityInfo.packageName == context.packageName })
+            view(com.xaytag.app.data.shareUri(context, File(dir, "Bericht.docx")), type); see("Motor test report"); shot("99-word-dark")
+        } finally { device.executeShellCommand("cmd uimode night no"); Thread.sleep(1000) }
+    }
 }

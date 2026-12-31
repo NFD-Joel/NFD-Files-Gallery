@@ -8,7 +8,7 @@ Dateimanager für Android 11+ und GrapheneOS, mit eingebauten Viewern. Keine Int
 - Kopieren, Verschieben, Umbenennen, Suchen, Teilen, Papierkorb, ZIP packen und entpacken
 - Aus anderen Apps speichern: dort auf Teilen tippen, "Save to NFD Files" wählen und den Ordner aussuchen
 - Liste oder Raster, Favoriten, zuletzt geöffnet, SD-Karten
-- Viewer für Bilder, PDF, Text (mit Bearbeiten) und Markdown
+- Viewer für Bilder, PDF, Word (.docx, bei .doc nur der Text), Text (mit Bearbeiten) und Markdown
 - Galerie mit Zeitleiste, Alben, Favoriten und Filtern, eigenes Icon "NFD Gallery" (abschaltbar)
 - Videoplayer mit Zoom, nach unten wischen schließt die Ansicht
 - Alben anlegen, umbenennen und Fotos hinein verschieben oder kopieren

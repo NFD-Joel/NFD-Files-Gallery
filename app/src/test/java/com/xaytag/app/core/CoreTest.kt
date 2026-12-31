@@ -182,6 +182,57 @@ class CoreTest {
         assertTrue(readText(("x".repeat(MAX_TEXT - 1) + "ä").toByteArray().inputStream())!!.truncated)
     }
 
+    private fun sample(n: String) = listOf("src/androidTest/assets/$n", "app/src/androidTest/assets/$n").map { java.io.File(it) }.first { it.exists() }
+    /** Kleine Word-Datei nur aus einem Text. */
+    private fun docx(body: String, vararg more: Pair<String, String>): java.io.InputStream {
+        val o = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(o).use { z -> (listOf("word/document.xml" to "<w:document xmlns:w=\"w\" xmlns:r=\"r\"><w:body>$body</w:body></w:document>") + more).forEach { (n, t) -> z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } }
+        return o.toByteArray().inputStream()
+    }
+    private fun plain(w: WordFile) = w.body.replace(Regex("</p>|</h[1-6]>|<br>"), "\n").replace(Regex("<[^>]*>"), "").replace("&#160;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+
+    @Test fun word() {
+        val w = sample("report.docx").inputStream().use(::readWord); val t = plain(w)
+        System.getenv("WORD_OUT")?.let { d -> java.io.File(d, "r.html").writeText(w.page(true)); java.io.File(d, "p.html").writeText(w.page(false)); w.pictures.forEach { (k, v) -> java.io.File(d, k).writeBytes(v.bytes) } }
+        listOf("Motor test report", "This report shows bold, italic, underlined and red text with a marked word", "äöüß, ñ and <tags> & signs", "• Insulation", "1. Switch off", "3. Measure", "Merged across", "More at example.org", "Kept inserted part", "Last line of the report.", "Muster Workshop", "Internal use only").forEach { assertTrue("$it fehlt in\n$t", it in t) }
+        assertFalse("deleted secret" in t); assertNull(w.note); assertEquals(595, w.width); assertEquals(842, w.height)
+        assertTrue("<h1" in w.body && "<h2" in w.body && "<sub" !in w.body && "vertical-align:sub" in w.css); assertTrue("<a href=\"https://example.org/motor\">" in w.body)
+        assertTrue("colspan=\"3\"" in w.body && "rowspan=\"2\"" in w.body); assertTrue("<mfrac><mrow><msup>" in w.body && "<msqrt>" in w.body)
+        assertEquals("image/png", w.pictures.values.single().mime); assertTrue("<img src=\"https://word.invalid/p0\"" in w.body); assertEquals(1, Regex("class=\"pb\"").findAll(w.body).count())
+        assertTrue("device-width" in w.page(true) && "width=793" in w.page(false) && "default-src 'none'" in w.page(true))
+        // Jede geöffnete Zelle, jeder Absatz geht auch wieder zu
+        listOf("p", "div", "table", "tr", "td", "span", "a", "h1", "h2").forEach { x -> assertEquals(x, Regex("<$x[ >]").findAll(w.body).count(), Regex("</$x>").findAll(w.body).count()) }
+    }
+
+    @Test fun oldWord() {
+        val w = sample("report.doc").inputStream().use(::readWord); val t = plain(w)
+        listOf("Motor test report", "bold, italic, underlined and red text", "äöüß, ñ and <tags> & signs", "Insulation", "Merged across", "4.2 A", "More at example.org", "Last line of the report.").forEach { assertTrue("$it fehlt in\n$t", it in t) }
+        assertFalse("HYPERLINK" in t); assertTrue(w.note!!.contains("only the text"))
+    }
+
+    @Test fun wordDetails() {
+        val num = "word/_rels/document.xml.rels" to "<Relationships><Relationship Id=\"a\" Type=\"x/numbering\" Target=\"numbering.xml\"/><Relationship Id=\"b\" Type=\"x/hyperlink\" Target=\"javascript:alert(1)\"/><Relationship Id=\"c\" Type=\"x/footnotes\" Target=\"footnotes.xml\"/></Relationships>"
+        val lists = "word/numbering.xml" to "<w:numbering><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"upperRoman\"/><w:lvlText w:val=\"%1.\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:numFmt w:val=\"lowerLetter\"/><w:lvlText w:val=\"%1%2)\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"0\"/><w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"4\"/></w:lvlOverride></w:num></w:numbering>"
+        val notes = "word/footnotes.xml" to "<w:footnotes><w:footnote w:type=\"separator\" w:id=\"0\"/><w:footnote w:id=\"1\"><w:p><w:r><w:t>small note</w:t></w:r></w:p></w:footnote></w:footnotes>"
+        fun li(n: Int, l: Int, t: String) = "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"$l\"/><w:numId w:val=\"$n\"/></w:numPr></w:pPr><w:r><w:t>$t</w:t></w:r></w:p>"
+        val w = readWord(docx(li(1, 0, "A") + li(1, 1, "B") + li(1, 1, "C") + li(1, 0, "D") + li(1, 1, "E") + li(2, 0, "F") + "<w:p><w:hyperlink r:id=\"b\"><w:r><w:t>bad</w:t></w:r></w:hyperlink><w:r><w:footnoteReference w:id=\"1\"/></w:r></w:p>", num, lists, notes))
+        assertEquals("I. A|Ia) B|Ib) C|II. D|IIa) E|IV. F|bad1", plain(w).split("\n").take(7).joinToString("|").trim()); assertFalse("javascript" in w.body); assertTrue("small note" in w.body)
+        // Farben und Schriften aus der Datei kommen nie ungeprüft in die Seite
+        val evil = readWord(docx("<w:p><w:r><w:rPr><w:color w:val=\"red;}\"/><w:rFonts w:ascii=\"x';}body{display:none\"/></w:rPr><w:t>&lt;script&gt;hi</w:t></w:r></w:p>")); assertTrue("&lt;script&gt;hi" in evil.body); assertFalse("red;" in evil.css || "';}" in evil.css || "{display" in evil.css)
+        // Unvollständige Formate, leere Tabellen, fehlende Bilder
+        val odd = readWord(docx("<w:tbl><w:tr/></w:tbl><w:tbl/><w:p><w:r><w:drawing><wp:inline><a:blip r:embed=\"zz\"/></wp:inline></w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w=\"x\"/></w:sectPr>")); assertTrue(odd.note!!.startsWith("One item")); assertEquals(595, odd.width)
+    }
+
+    @Test fun wordRefuses() {
+        fun why(b: ByteArray) = runCatching { readWord(b.inputStream()) }.exceptionOrNull()?.message.orEmpty()
+        assertTrue("RTF" in why("{\\rtf1 x}".toByteArray())); assertTrue("not a Word file" in why("hallo".toByteArray())); assertTrue("not a Word file" in why(ByteArray(0)))
+        assertTrue(runCatching { readWord(docx("<w:p/>", "x.txt" to "")) }.isSuccess); assertTrue(runCatching { readXml("<!DOCTYPE a [<!ENTITY b \"c\">]><a>&b;</a>".toByteArray()) }.isFailure)
+        val old = sample("report.doc").readBytes()
+        // Kaputte alte Dateien: ein Fehler in Worten, nie ein Absturz und nie eine Endlosschleife
+        val r = java.util.Random(7); repeat(400) { val b = old.copyOf(); repeat(1 + r.nextInt(12)) { b[if (r.nextBoolean()) r.nextInt(3000) else r.nextInt(b.size)] = r.nextInt(256).toByte() }; runCatching { readWord(b.inputStream()) }.exceptionOrNull()?.let { assertTrue("$it", it is WordError) } }
+        repeat(20) { val b = old.copyOf(old.size * it / 20); runCatching { readWord(b.inputStream()) }.exceptionOrNull()?.let { e -> assertTrue("$e", e is WordError) } }
+    }
+
     @Test fun markdown() {
         val blocks = parseMarkdown("# T\nabc\ndef\n\n- [x] a\n  - b\n1. c\n> q\n```\nx # y\n```\n---\n|a|b|\n|-|-|\n|1|2|")
         assertEquals(
