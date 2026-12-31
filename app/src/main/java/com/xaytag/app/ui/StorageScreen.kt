@@ -179,7 +179,7 @@ class StorageModel(app: Application) : AndroidViewModel(app) {
 }
 
 private val LABELS = mapOf(
-    Kind.IMAGE to "Images", Kind.VIDEO to "Videos", Kind.AUDIO to "Audio", Kind.PDF to "PDF", Kind.MARKDOWN to "Markdown",
+    Kind.IMAGE to "Images", Kind.VIDEO to "Videos", Kind.AUDIO to "Audio", Kind.PDF to "PDF", Kind.WORD to "Word", Kind.MARKDOWN to "Markdown",
     Kind.TEXT to "Text", Kind.ZIP to "ZIP", Kind.APK to "APKs", Kind.OTHER to "Other files",
 )
 
