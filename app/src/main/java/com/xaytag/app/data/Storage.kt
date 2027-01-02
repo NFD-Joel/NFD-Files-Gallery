@@ -51,7 +51,7 @@ fun shareIntent(context: Context, files: List<File>): Intent {
         uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
     }
     // Sich selbst nicht anbieten, dafür gibt es Kopieren
-    return Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(context, "com.xaytag.app.SaveHere")))
+    return Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(context, "com.xaytag.app.SaveHere"), android.content.ComponentName(context, "com.xaytag.app.SaveToGallery")))
 }
 
 /** Meldet Änderungen an Android, damit Galerie-Apps und Immich sie sofort sehen. */

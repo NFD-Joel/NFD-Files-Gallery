@@ -63,6 +63,22 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Bilder und Videos aus anderen Apps, gleich in ein Album. -->
+        <activity-alias
+            android:name=".SaveToGallery"
+            android:exported="true"
+            android:icon="@mipmap/ic_gallery"
+            android:label="Save to NFD Gallery"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Ein Eintrag je Icon-Farbe, immer nur einer ist an. Namen nie ändern, sonst verschwindet das Icon vom Startbildschirm. -->
         <activity-alias
             android:name=".MainActivity"

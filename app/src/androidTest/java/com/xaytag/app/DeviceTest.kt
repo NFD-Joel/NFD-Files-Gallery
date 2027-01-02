@@ -1066,11 +1066,40 @@ class DeviceTest {
             context.startActivity(Intent(context, AppActivity::class.java).putExtra(AppActivity.EXTRA_FOLDER, dir.path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); see("NFDTest"); tap("Save here"); see("Saved Angebot.pdf")
             assertEquals("eins", File(dir, "Angebot.pdf").readText())
             // Zwei auf einmal, eine gibt es schon. Der letzte Ordner ist gleich offen.
-            send(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(a, b))); see("2 files"); see("NFDTest"); tap("Save here"); tap("Keep both"); see("Saved 2 files"); shot("92-gespeichert")
+            send(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(a, b))); see("2 files"); see("NFDTest"); tap("Save here"); tap("Keep both"); until { dir.list()!!.size == 3 }
             assertEquals(setOf("Angebot.pdf", "Angebot (1).pdf", "Plan.pdf"), dir.list()!!.toSet())
             // Text wird eine Textdatei
-            send(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Hallo")); tap("Save here"); see("Saved Shared text.txt"); assertEquals("Hallo", File(dir, "Shared text.txt").readText())
+            send(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Hallo")); tap("Save here"); until { File(dir, "Shared text.txt").exists() }; assertEquals("Hallo", File(dir, "Shared text.txt").readText())
         } finally { listOf(a, b).forEach { context.contentResolver.delete(it, null, null) } }
+    }
+
+    private fun until(what: () -> Boolean) { repeat(60) { if (what()) return; Thread.sleep(200) }; assertTrue("Zeit abgelaufen", what()) }
+
+    /** Bild aus einem Chat in die Galerie, danach ist wieder die andere App da. */
+    @Test fun savesToGallery() {
+        val settings = "com.android.settings"
+        fun here(name: String) = until { device.currentPackageName == name }
+        val u = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply { put("_display_name", "IMG-Chat.jpg"); put("mime_type", "image/jpeg"); put("relative_path", "Download/NFDShare") })!!
+        context.contentResolver.openOutputStream(u)!!.use { o -> android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF557799.toInt()) }.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o) }
+        fun targets(type: String) = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType(type), 0).map { it.activityInfo.name }
+        for (t in listOf("image/jpeg", "image/*", "video/mp4")) assertTrue(t, "com.xaytag.app.SaveToGallery" in targets(t))
+        assertFalse("com.xaytag.app.SaveToGallery" in targets("application/pdf"))
+        fun send(to: String) {
+            context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); here(settings)
+            context.startActivity(Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, u).setClassName(context.packageName, "com.xaytag.app.$to").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)); here(context.packageName)
+        }
+        val pictures = android.os.Environment.getExternalStoragePublicDirectory("Pictures"); val album = File(pictures, "NFDChat"); val plain = File(pictures, "IMG-Chat.jpg")
+        try {
+            send("SaveToGallery"); see("Save to the gallery"); see("IMG-Chat.jpg"); shot("93-in-galerie")
+            tap("New album"); device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000).text = "NFDChat"; tap("Create"); here(settings); until { File(album, "IMG-Chat.jpg").exists() }
+            // Das letzte Album steht beim nächsten Mal oben
+            send("SaveToGallery"); see("NFDChat"); shot("94-album"); tap("NFDChat"); here(settings); until { album.list()!!.size == 2 }
+            send("SaveToGallery"); tap("No album"); here(settings); until { plain.exists() }
+            // Ordner suchen und dann doch nicht: einmal abbrechen genügt
+            com.xaytag.app.data.Prefs(context).saveFolder = dir
+            send("SaveHere"); see("Save here"); device.pressBack(); here(settings)
+            send("SaveHere"); see("Save here"); tap("Save here"); here(settings); until { File(dir, "IMG-Chat.jpg").exists() }
+        } finally { context.contentResolver.delete(u, null, null); album.deleteRecursively(); plain.delete() }
     }
 
     @Test fun iconColors() {
