@@ -1,0 +1,23 @@
+TotalTime: 2104
+TotalTime: 2089
+TotalTime: 1986
+TotalTime: 2022
+TotalTime: 1962
+TotalTime: 2084
+TotalTime: 2040
+TotalTime: 1961
+TotalTime: 2001
+TotalTime: 2021
+TotalTime: 1938
+Total frames rendered: 175
+Janky frames: 171 (97.71%)
+50th percentile: 89ms
+90th percentile: 150ms
+Total frames rendered: 174
+Janky frames: 168 (96.55%)
+50th percentile: 89ms
+90th percentile: 150ms
+Total frames rendered: 171
+Janky frames: 164 (95.91%)
+50th percentile: 85ms
+90th percentile: 150ms

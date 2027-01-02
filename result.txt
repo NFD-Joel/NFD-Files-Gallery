@@ -1,0 +1,11 @@
+
+com.xaytag.app.DeviceTest:............................
+com.xaytag.app.PerfSeed:
+com.xaytag.app.PerfSeed:
+com.xaytag.app.TilesTest:.
+
+Time: 804.723
+
+OK (30 tests)
+
+
