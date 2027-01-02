@@ -20,6 +20,7 @@ import com.xaytag.app.core.TrashEntry
 import com.xaytag.app.core.Zip
 import com.xaytag.app.core.listFolder
 import com.xaytag.app.core.search
+import com.xaytag.app.data.Albums
 import com.xaytag.app.data.Incoming
 import com.xaytag.app.data.Operations
 import com.xaytag.app.data.Prefs
@@ -84,6 +85,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var clip by mutableStateOf<Clip?>(null)
     /** Aus einer anderen App geteilt, wartet auf einen Ordner. */
     var incoming by mutableStateOf<List<Incoming>>(emptyList())
+        private set
+    /** Das Geteilte soll in ein Album statt in einen Ordner. */
+    var toGallery by mutableStateOf(false)
+        private set
+    /** Bis das Geteilte gespeichert oder abgebrochen ist. Klappt es nicht, bleibt die App offen und zeigt, warum. */
+    var visiting by mutableStateOf(false)
+        private set
+    var result: String? = null
+        private set
+    @Volatile private var saved = false
     var message by mutableStateOf<String?>(null)
     var trash by mutableStateOf<List<TrashRow>?>(null)
         private set
@@ -111,6 +122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             Operations.finished.collect {
                 message = it
+                if (saved) { saved = false; result = it; visiting = false }
                 refresh()
             }
         }
@@ -294,7 +306,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Etwas wurde aus einer anderen App geteilt: Ordner zeigen und fragen, wohin. */
-    fun receive(intent: android.content.Intent) {
+    fun receive(intent: android.content.Intent, gallery: Boolean = false) {
+        result = null
         viewModelScope.launch {
             val app = getApplication<Application>()
             val list = withContext(Dispatchers.IO) { readShared(app, intent) }
@@ -302,21 +315,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 message = "There was no file to save"
                 return@launch
             }
+            toGallery = gallery
             incoming = list
+            visiting = true
             clip = null
             goHome()
+            if (gallery) {
+                tab = Tab.GALLERY
+                return@launch
+            }
             val dir = prefs.saveFolder ?: File(android.os.Environment.getExternalStorageDirectory(), "Download")
             open(Screen.Folder(dir))
         }
+    }
+
+    fun cancelIncoming() {
+        incoming = emptyList()
+        visiting = false
     }
 
     fun incomingConflicts(target: File) = incoming.any { File(target, it.name).exists() }
 
     fun saveIncoming(target: File, conflict: Conflict) {
         val list = incoming
+        val album = toGallery
+        saved = false
         val app = getApplication<Application>()
         selection = emptySet()
         val started = Operations.start(app, "Saving", { list.sumOf { it.size } }) { p ->
+            if (album) target.mkdirs()
             val done = ArrayList<File>()
             try {
                 list.forEach { f ->
@@ -329,14 +356,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 rescan(app, done)
             }
-            if (done.isEmpty()) "Nothing saved" else "Saved " + (done.singleOrNull()?.name ?: plural(done.size, "file"))
+            saved = true
+            val place = if (album) { if (target == Albums.home) " to the gallery" else " to ${target.name}" } else ""
+            if (done.isEmpty()) "Nothing saved" else "Saved " + (if (album) plural(done.size, "item") else done.singleOrNull()?.name ?: plural(done.size, "file")) + place
         }
         if (!started) {
             message = "Another operation is still running"
             return
         }
         incoming = emptyList()
-        prefs.saveFolder = target
+        if (album) prefs.saveAlbum = target.takeIf { it != Albums.home } else prefs.saveFolder = target
     }
 
     fun moveToTrash(files: List<File>) {

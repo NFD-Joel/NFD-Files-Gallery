@@ -14,7 +14,8 @@ import java.util.concurrent.TimeUnit
 
 /** Ein Album ist ein echter Ordner in "Pictures". So sehen es auch andere Apps, und es bleibt nach einer Neuinstallation. */
 object Albums {
-    private val home: File get() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+    /** Hier liegt, was in kein Album soll. */
+    val home: File get() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
 
     /** Ordner, die Kamera, Bildschirmfotos oder andere Apps brauchen, lassen sich nicht umbenennen oder löschen. */
     fun isOwn(dir: File, prefs: Prefs) = dir in prefs.albums || dir.parentFile == home && dir.name !in setOf("Screenshots", "Camera", ".thumbnails")

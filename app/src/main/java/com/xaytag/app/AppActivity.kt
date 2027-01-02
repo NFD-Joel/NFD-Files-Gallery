@@ -17,6 +17,7 @@ import java.io.File
 class AppActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
     private val gallery: GalleryModel by viewModels()
+    private val visit = Visit(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +30,7 @@ class AppActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        visit.end()
         handle(intent)
     }
 
@@ -41,7 +43,10 @@ class AppActivity : ComponentActivity() {
     /** Welches der beiden Icons, oder "Show in folder" aus dem Betrachter. */
     private fun handle(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
-            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.receive(intent)
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+                model.receive(intent, intent.component?.className == "com.xaytag.app.SaveToGallery")
+                visit.start({ model.result?.let { com.xaytag.app.ui.toast(this, it) }; model.goHome() }) { model.visiting }
+            }
             return
         }
         if (intent.action == FILES || intent.action == PHOTOS) {

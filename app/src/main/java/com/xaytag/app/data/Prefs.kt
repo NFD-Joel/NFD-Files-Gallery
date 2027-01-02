@@ -44,6 +44,10 @@ class Prefs(context: Context) {
     var saveFolder: File?
         get() = files("saveFolder").firstOrNull()?.takeIf { it.isDirectory }
         set(v) = store("saveFolder", listOfNotNull(v))
+    /** In welches Album zuletzt aus anderen Apps gespeichert wurde. */
+    var saveAlbum: File?
+        get() = files("saveAlbum").firstOrNull()?.takeIf { it.isDirectory }
+        set(v) = store("saveAlbum", listOfNotNull(v))
     val recents: List<File> get() = files("recents").filter { it.isFile }
 
     fun addRecent(file: File) = store("recents", (listOf(file) + files("recents")).distinct().take(20))

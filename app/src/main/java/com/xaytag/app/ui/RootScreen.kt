@@ -69,7 +69,10 @@ fun RootScreen(model: MainViewModel, gallery: GalleryModel) {
             launch { snackbar.showSnackbar(text) }
         }
     }
-    BackHandler(model.tab == Tab.FILES && (model.stack.size > 1 || model.selection.isNotEmpty())) { model.back() }
+    // Wer nur kurz etwas speichern wollte, geht mit einem Schritt zurück in die andere App, statt Ordner für Ordner.
+    val visitor = model.tab == Tab.FILES && model.visiting && model.selection.isEmpty() && model.stack.size <= 2
+    BackHandler(visitor) { model.cancelIncoming() }
+    BackHandler(!visitor && model.tab == Tab.FILES && (model.stack.size > 1 || model.selection.isNotEmpty())) { model.back() }
     Box(Modifier.fillMaxSize()) {
         if (!model.access) AccessScreen()
         else if (model.tab == Tab.GALLERY) GalleryScreen(model, gallery)
@@ -83,6 +86,7 @@ fun RootScreen(model: MainViewModel, gallery: GalleryModel) {
             Screen.Vault -> VaultScreen(model)
             Screen.Hidden -> HiddenScreen(model)
         }
+        if (model.access && model.toGallery && model.incoming.isNotEmpty()) SaveToAlbum(model)
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp)) {
             SnackbarHost(snackbar)
             RunningCard()

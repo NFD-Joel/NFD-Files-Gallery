@@ -212,7 +212,7 @@ fun SaveBar(model: MainViewModel, onFolder: (() -> Unit)? = null, onSave: (() ->
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
     )
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.End, Alignment.CenterVertically) {
-        TextButton({ model.incoming = emptyList() }) { Text("Cancel") }
+        TextButton(model::cancelIncoming) { Text("Cancel") }
         if (onFolder != null) TextButton(onFolder) { Text("New folder") }
         if (onSave != null) Button(onSave, Modifier.padding(start = 6.dp)) { Text("Save here") }
     }
